@@ -5,7 +5,10 @@
   "description": "A macOS menu bar app for gortex — live index status, token savings per repository, and daemon control.",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "build": "electron-builder --mac",
+    "build:universal": "electron-builder --mac --universal",
+    "install:app": "node scripts/install-app.mjs"
   },
   "repository": {
     "type": "git",
@@ -28,7 +31,41 @@
   ],
   "type": "commonjs",
   "packageManager": "pnpm@12.3.4",
+  "build": {
+    "appId": "dev.gortex.bar",
+    "productName": "gortex-bar",
+    "asar": false,
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "src/**/*",
+      "assets/trayTemplate.png",
+      "assets/trayTemplate@2x.png",
+      "assets/fonts/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "assets/icon.icns",
+      "darkModeSupport": true,
+      "identity": null,
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "extendInfo": {
+        "LSUIElement": true
+      }
+    },
+    "dmg": {
+      "title": "gortex-bar"
+    }
+  },
   "devDependencies": {
-    "electron": "^45.5.0"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
   }
 }

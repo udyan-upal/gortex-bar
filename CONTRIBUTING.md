@@ -29,6 +29,9 @@ GX_SHOT=/tmp/shot.png pnpm start                  # screenshot the popover, then
 GX_SHOT_VIEW=repo GX_SHOT_REPO=/path pnpm start   # screenshot the repo detail view
 GX_SHOT_VIEW=settings pnpm start                  # screenshot settings
 GX_SHOT_OFFLINE=1 pnpm start                      # render the daemon-down state
+GX_SHOT_THEME=light pnpm start                    # force the light appearance
+GX_SHOT_DISPLAY=retina pnpm start                 # capture at 2× on the Retina display
+GX_SHOT_DEMO=1 pnpm start                         # swap real repo names for examples
 ```
 
 ## Project shape
@@ -53,14 +56,24 @@ Data flow: main process polls → builds one `Snapshot` → pushes it to the ren
 - **Style.** 2-space indent, single quotes in main-process modules, double quotes in renderer scripts (matching what is there), semicolons, no TypeScript. Match the surrounding file instead of reformatting it.
 - **Commits.** Imperative, sentence case, no prefix scrum: `Add daemon restart to the tray menu`, `Fix stale flag for unindexed repos`.
 
+## Packaging
+
+`pnpm build` runs electron-builder and writes `dist/`. Two things to keep working:
+
+- `assets/icon.icns` — regenerate from `assets/icon.png` if you change the mark (`iconutil`), and keep `assets/icon.png` at 1024×1024.
+- **asar stays off** — the tray image is read by `nativeImage` and the Inter font is loaded by Chromium; both need real files, so do not flip `asar` on without moving the assets to `asarUnpack` and resolving them from `process.resourcesPath`.
+
+Unsigned builds are expected (`identity: null`). See the README for the Gatekeeper note.
+
 ## Pull requests
 
 Before opening one:
 
 1. `pnpm start` works from a clean install, and the popover renders with the daemon both up and down (use `GX_SHOT_OFFLINE=1` for the latter).
 2. `node --check` passes on every file you touched.
-3. You have not added a dependency, a build step, or a remote asset.
-4. The change is described in the PR body with a screenshot or a short clip when the UI moved.
+3. `pnpm build` succeeds if you changed `package.json`, the assets, or anything under `src/main/`.
+4. You have not added a runtime dependency, a build step for the renderer, or a remote asset.
+5. The change is described in the PR body with a screenshot or a short clip when the UI moved.
 
 Maintainers will review for correctness, the security posture above, and whether the change keeps the app small.
 

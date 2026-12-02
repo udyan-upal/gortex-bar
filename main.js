@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, ipcMain } = require('electron');
+const { app, ipcMain, nativeTheme, screen } = require('electron');
 
 const settings = require('./src/main/settings');
 const store = require('./src/main/state');
@@ -26,6 +26,8 @@ function broadcast(event) {
 
 app.whenReady().then(() => {
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
+  if (process.env.GX_SHOT_THEME === 'light') nativeTheme.themeSource = 'light';
+  if (process.env.GX_SHOT_THEME === 'dark') nativeTheme.themeSource = 'dark';
 
   const prefs = settings.read();
   if (prefs.binaryPath) cli.setBinaryPath(prefs.binaryPath);
@@ -88,6 +90,16 @@ app.whenReady().then(() => {
     window.webContents.once('did-finish-load', () => {
       setTimeout(async () => {
         win.show(tray.get());
+        if (process.env.GX_SHOT_DISPLAY === 'retina') {
+          const panels = screen.getAllDisplays();
+          const target = panels.find((d) => d.scaleFactor >= 2) || screen.getPrimaryDisplay();
+          window.setBounds({
+            x: Math.round(target.workArea.x + 40),
+            y: Math.round(target.workArea.y + 60),
+            width: 340,
+            height: 480,
+          });
+        }
         if (process.env.GX_SHOT_VIEW) {
           win.send('gx:event', {
             type: 'navigate',
@@ -107,6 +119,31 @@ app.whenReady().then(() => {
             },
           });
           await new Promise((r) => setTimeout(r, 400));
+        }
+        if (process.env.GX_SHOT_DEMO === '1') {
+          const demoNames = {
+            'scooby-Doo': 'atlas-web',
+            'type-n-flow': 'orbit-api',
+            'querydeck-motion-graphics': 'comet-ui',
+            'upals-portfolio': 'personal-site',
+            'gortex-mac': 'gortex-bar',
+          };
+          const current = store.get();
+          if (current && current.repos) {
+            win.send('gx:event', {
+              type: 'snapshot',
+              snapshot: {
+                ...current,
+                repos: current.repos.map((repo) => ({
+                  ...repo,
+                  name: demoNames[repo.name] || repo.name,
+                  workspace: demoNames[repo.workspace] || repo.workspace,
+                  branch: repo.branch ? 'feat/search-index' : '',
+                })),
+              },
+            });
+            await new Promise((r) => setTimeout(r, 350));
+          }
         }
         const latest = store.get();
         console.log('[shot] snapshot reason=%s fetchedAt=%s repos=%s', latest && latest.reason, latest && latest.fetchedAt, latest && latest.repos && latest.repos.length);

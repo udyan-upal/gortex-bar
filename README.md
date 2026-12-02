@@ -8,6 +8,8 @@ A macOS menu bar app for [gortex](https://gortex.dev/docs) — live index status
 
 Just the gortex mark in the menu bar, no text. Click it and the popover opens **and refreshes immediately**, every time.
 
+![gortex-bar — token savings overview and repository detail](docs/hero.png)
+
 Design reference: [`design/menubar-preview.html`](design/menubar-preview.html) — open it in a browser for the four states at full size.
 
 ## Requirements
@@ -27,6 +29,29 @@ pnpm start
 ```
 
 The first run downloads the Electron binary (~100 MB) into `node_modules`.
+
+## Build a real app
+
+To keep it around like a normal macOS app, build the bundle and copy it to `/Applications`:
+
+```bash
+pnpm install
+pnpm build          # .app + .dmg + .zip in dist/ for your architecture
+pnpm install:app    # copies dist/mac-*/gortex-bar.app to /Applications
+```
+
+| Command | Result |
+| --- | --- |
+| `pnpm build` | `dist/mac-arm64/gortex-bar.app`, a `.dmg` and a `.zip` |
+| `pnpm build:universal` | one `.app` for both Apple silicon and Intel |
+| `pnpm install:app` | quits a running copy, then `ditto`s the bundle into `/Applications` |
+| `pnpm install:app -- --open` | same, then launches it |
+
+Once in `/Applications`, **Start menu bar at login** works properly, and the app survives terminal sessions and reboots.
+
+The build is **not code-signed** (there is no Developer ID here), so the first launch on another Mac shows Gatekeeper's "cannot be opened" dialog: right-click the app → **Open**, or run `xattr -dr com.apple.quarantine /Applications/gortex-bar.app`. Locally built bundles have no quarantine flag and launch normally.
+
+`asar` is deliberately disabled in the `build` config: the tray image is read by `nativeImage` and the Inter font is loaded by Chromium, and both need real files on disk rather than an archive.
 
 ## Using it
 
@@ -78,7 +103,11 @@ src/renderer/
   styles/app.css            design tokens, dark + light
 assets/
   trayTemplate.png          menu bar icon (18×18 + @2x)
+  icon.icns                 app icon, built from assets/icon.png
   fonts/InterVariable.woff2 Inter, bundled (OFL — see fonts/OFL.txt)
+scripts/
+  install-app.mjs           copies the built bundle into /Applications
+docs/                       README screenshots
 ```
 
 No build step. The renderer uses plain classic scripts — nothing to compile, and `pnpm start` runs the source directly.
@@ -103,6 +132,8 @@ They are joined on repository path/prefix into one snapshot, cached to disk so t
 
 ## Settings
 
+<img src="docs/settings.png" width="340" alt="gortex-bar settings">
+
 - **Refresh interval** — 5 / 15 / 60 seconds (open-popover refresh is always immediate).
 - **Cost model** — any model gortex prices; the list comes from the payload.
 - **Start daemon at login** — `gortex daemon install-service`.
@@ -116,9 +147,12 @@ GX_DEVTOOLS=1 pnpm start                          # open with devtools enabled
 GX_SHOT=/tmp/shot.png pnpm start                  # open, screenshot the popover, quit
 GX_SHOT_VIEW=repo GX_SHOT_REPO=/path pnpm start   # screenshot a specific view
 GX_SHOT_OFFLINE=1 pnpm start                      # render the daemon-down state
+GX_SHOT_THEME=light pnpm start                    # force the light appearance
+GX_SHOT_DISPLAY=retina pnpm start                 # capture at 2× on the Retina display
+GX_SHOT_DEMO=1 pnpm start                         # swap real repo names for examples
 ```
 
-The `GX_SHOT*` variables are how the visual checks in `design/` were produced; they are inert without them.
+The `GX_SHOT*` variables are how the images in `docs/` were produced; they are inert without them.
 
 ## Troubleshooting
 
