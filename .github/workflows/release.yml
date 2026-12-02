@@ -77,8 +77,8 @@ jobs:
           test -f "$APP/Contents/Resources/build/web/index.html" || {
             echo "::error::Web dashboard missing from app bundle"; exit 1; }
           lipo -info "$APP/Contents/MacOS/gortex-bar"
-          lipo -verify_arch arm64 "$APP/Contents/MacOS/gortex-bar" && \
-          lipo -verify_arch x86_64 "$APP/Contents/MacOS/gortex-bar" || {
+          lipo "$APP/Contents/MacOS/gortex-bar" -verify_arch arm64 && \
+          lipo "$APP/Contents/MacOS/gortex-bar" -verify_arch x86_64 || {
             echo "::error::Binary is not universal (arm64 + x86_64)"; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$APP"
 
