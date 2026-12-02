@@ -1,130 +1,142 @@
-const path = require('path');
-const {
-  app,
-  BrowserWindow,
-  Tray,
-  Menu,
-  nativeImage,
-  screen,
-  ipcMain,
-} = require('electron');
+'use strict';
 
-let tray = null;
-let popoverWindow = null;
-let lastBlurAt = 0;
+const { app, ipcMain } = require('electron');
 
-function createPopoverWindow() {
-  const win = new BrowserWindow({
-    width: 240,
-    height: 120,
-    show: false,
-    frame: false,
-    resizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
-    vibrancy: 'popover',
-    visualEffectState: 'active',
-    transparent: true,
-    hasShadow: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
+const settings = require('./src/main/settings');
+const store = require('./src/main/state');
+const scheduler = require('./src/main/scheduler');
+const cli = require('./src/main/gortex/cli');
+const actions = require('./src/main/gortex/actions');
+const win = require('./src/main/window');
+const tray = require('./src/main/tray');
+const ipc = require('./src/main/ipc');
 
-  win.loadFile(path.join(__dirname, 'index.html'));
+let quitting = false;
 
-  win.on('blur', () => {
-    if (!win.webContents.isDevToolsOpened()) {
-      lastBlurAt = Date.now();
-      win.hide();
-    }
-  });
-
-  return win;
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => win.show(tray.get()));
 }
 
-function positionWindowUnderTray(win, trayBounds) {
-  const windowBounds = win.getBounds();
-  const display = screen.getDisplayNearestPoint({
-    x: trayBounds.x,
-    y: trayBounds.y,
-  });
-  const workArea = display.workArea;
-
-  let x = Math.round(trayBounds.x + trayBounds.width / 2 - windowBounds.width / 2);
-  let y = Math.round(trayBounds.y + trayBounds.height + 4);
-
-  const minX = workArea.x + 8;
-  const maxX = workArea.x + workArea.width - windowBounds.width - 8;
-  x = Math.max(minX, Math.min(x, maxX));
-
-  const maxY = workArea.y + workArea.height - windowBounds.height - 8;
-  y = Math.min(y, maxY);
-
-  win.setPosition(x, y, false);
-}
-
-function togglePopover() {
-  if (!popoverWindow || popoverWindow.isDestroyed()) {
-    popoverWindow = createPopoverWindow();
-  }
-
-  if (popoverWindow.isVisible()) {
-    popoverWindow.hide();
-    return;
-  }
-
-  // Avoid immediately re-opening when a tray click triggers blur just before click
-  if (Date.now() - lastBlurAt < 150) {
-    return;
-  }
-
-  const trayBounds = tray.getBounds();
-  positionWindowUnderTray(popoverWindow, trayBounds);
-  popoverWindow.show();
-  popoverWindow.focus();
-}
-
-function createTray() {
-  const iconPath = path.join(__dirname, 'assets', 'trayTemplate.png');
-  const icon = nativeImage.createFromPath(iconPath);
-  icon.setTemplateImage(true);
-
-  tray = new Tray(icon);
-  tray.setToolTip('Hello World');
-
-  const contextMenu = Menu.buildFromTemplate([
-    { label: 'Show Hello World', click: () => togglePopover() },
-    { type: 'separator' },
-    { label: 'Quit', role: 'quit' },
-  ]);
-
-  tray.on('click', () => {
-    togglePopover();
-  });
-
-  tray.on('right-click', () => {
-    tray.popUpContextMenu(contextMenu);
-  });
+function broadcast(event) {
+  win.send('gx:event', event);
+  if (event.type === 'snapshot') tray.update(event.snapshot);
 }
 
 app.whenReady().then(() => {
-  if (process.platform === 'darwin' && app.dock) {
-    app.dock.hide();
+  if (process.platform === 'darwin' && app.dock) app.dock.hide();
+
+  const prefs = settings.read();
+  if (prefs.binaryPath) cli.setBinaryPath(prefs.binaryPath);
+
+  win.create();
+
+  tray.create({
+    onToggle: () => win.toggle(tray.get()),
+    onRefresh: () => scheduler.refresh({ force: true, reason: 'tray' }),
+    onSync: async () => {
+      const res = await runAction(
+        () => actions.sync({ cwd: actions.trackedCwd(store.get()) }),
+        'sync',
+      );
+      broadcast({ type: 'toast', ...res });
+    },
+    onDaemon: async (action) => {
+      const res = await runAction(() => actions.daemon(action), 'daemon:' + action);
+      broadcast({ type: 'toast', ...res });
+    },
+    onSettings: () => {
+      win.show(tray.get());
+      win.send('gx:event', { type: 'navigate', view: 'settings' });
+    },
+    onQuit: () => {
+      quitting = true;
+      process.env.GX_QUITTING = '1';
+      app.quit();
+    },
+  });
+
+  scheduler.setEmitter(broadcast);
+  scheduler.start();
+
+  ipc.register({
+    snapshot: () => store.get(),
+    refresh: (opts) => scheduler.refresh(opts),
+    afterChange: (snapshot) => tray.update(snapshot),
+  });
+
+  ipcMain.on('gx:quit', () => {
+    quitting = true;
+    process.env.GX_QUITTING = '1';
+    app.quit();
+  });
+
+  tray.update(store.get());
+
+  // Prime the cache; the popover forces its own refresh on every open.
+  scheduler.refresh({ reason: 'startup' });
+
+  if (process.env.GX_SHOT) {
+    const window = win.get();
+    window.webContents.on('console-message', (...args) => {
+      const detail = args[1];
+      const message = typeof detail === 'object' && detail !== null ? detail.message : args[2];
+      const level = typeof detail === 'object' && detail !== null ? detail.level : args[1];
+      console.log('[renderer]', level, message);
+    });
+    window.webContents.once('did-finish-load', () => {
+      setTimeout(async () => {
+        win.show(tray.get());
+        if (process.env.GX_SHOT_VIEW) {
+          win.send('gx:event', {
+            type: 'navigate',
+            view: process.env.GX_SHOT_VIEW,
+            path: process.env.GX_SHOT_REPO || '',
+          });
+        }
+        await new Promise((r) => setTimeout(r, Number(process.env.GX_SHOT_DELAY || 2500)));
+        if (process.env.GX_SHOT_OFFLINE) {
+          const cached = store.get() || {};
+          win.send('gx:event', {
+            type: 'snapshot',
+            snapshot: {
+              ...cached,
+              daemon: null,
+              errors: [{ source: 'daemon', kind: 'daemon-down', message: 'Daemon is not running.' }],
+            },
+          });
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        const latest = store.get();
+        console.log('[shot] snapshot reason=%s fetchedAt=%s repos=%s', latest && latest.reason, latest && latest.fetchedAt, latest && latest.repos && latest.repos.length);
+        try {
+          const image = await window.webContents.capturePage();
+          require('node:fs').writeFileSync(process.env.GX_SHOT, image.toPNG());
+        } catch (err) {
+          console.error('capture failed', err);
+        }
+        quitting = true;
+        process.env.GX_QUITTING = '1';
+        app.quit();
+      }, 800);
+    });
   }
-
-  popoverWindow = createPopoverWindow();
-  createTray();
 });
 
-ipcMain.on('app:quit', () => {
-  app.quit();
-});
+async function runAction(fn, reason) {
+  const result = await fn();
+  const snapshot = await scheduler.refresh({ force: true, reason });
+  tray.update(snapshot);
+  return { ...result, snapshot };
+}
 
 app.on('window-all-closed', (event) => {
-  // Keep menu bar app active when no windows are visible
-  event.preventDefault();
+  if (!quitting && event && event.preventDefault) event.preventDefault();
+});
+
+app.on('before-quit', () => {
+  quitting = true;
+  process.env.GX_QUITTING = '1';
+  scheduler.stop();
 });
