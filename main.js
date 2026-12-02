@@ -10,6 +10,7 @@ const actions = require('./src/main/gortex/actions');
 const win = require('./src/main/window');
 const tray = require('./src/main/tray');
 const ipc = require('./src/main/ipc');
+const dashboard = require('./src/main/dashboard');
 
 let quitting = false;
 
@@ -31,11 +32,22 @@ app.whenReady().then(() => {
 
   const prefs = settings.read();
   if (prefs.binaryPath) cli.setBinaryPath(prefs.binaryPath);
+  dashboard.setIdleMs(prefs.dashboardIdleMs);
 
   win.create();
 
   tray.create({
     onToggle: () => win.toggle(tray.get()),
+    onDashboard: async () => {
+      const res = await openDashboard();
+      if (res && res.message) broadcast({ type: 'toast', ...res });
+    },
+    onStopDashboard: () => {
+      if (dashboard.stop()) {
+        broadcast({ type: 'toast', ok: true, message: 'Dashboard server stopped.' });
+      }
+    },
+    isDashboardRunning: () => dashboard.isRunning(),
     onRefresh: () => scheduler.refresh({ force: true, reason: 'tray' }),
     onSync: async () => {
       const res = await runAction(
@@ -49,8 +61,8 @@ app.whenReady().then(() => {
       broadcast({ type: 'toast', ...res });
     },
     onSettings: () => {
-      win.show(tray.get());
       win.send('gx:event', { type: 'navigate', view: 'settings' });
+      win.show(tray.get());
     },
     onQuit: () => {
       quitting = true;
@@ -62,10 +74,23 @@ app.whenReady().then(() => {
   scheduler.setEmitter(broadcast);
   scheduler.start();
 
+  dashboard.setListener((status) => broadcast({ type: 'dashboard', ...status }));
+
   ipc.register({
     snapshot: () => store.get(),
     refresh: (opts) => scheduler.refresh(opts),
     afterChange: (snapshot) => tray.update(snapshot),
+    openDashboard,
+    stopDashboard: () => {
+      const stopped = dashboard.stop();
+      return {
+        ok: true,
+        running: false,
+        message: stopped ? 'Dashboard server stopped.' : '',
+      };
+    },
+    isDashboardRunning: () => dashboard.isRunning(),
+    onDashboardIdleChange: (ms) => dashboard.setIdleMs(ms),
   });
 
   ipcMain.on('gx:quit', () => {
@@ -161,6 +186,16 @@ app.whenReady().then(() => {
   }
 });
 
+async function openDashboard() {
+  const result = await dashboard.open();
+  if (result && result.restarted) {
+    const snapshot = await scheduler.refresh({ force: true, reason: 'dashboard:http' });
+    tray.update(snapshot);
+    return { ...result, snapshot };
+  }
+  return result;
+}
+
 async function runAction(fn, reason) {
   const result = await fn();
   const snapshot = await scheduler.refresh({ force: true, reason });
@@ -176,4 +211,5 @@ app.on('before-quit', () => {
   quitting = true;
   process.env.GX_QUITTING = '1';
   scheduler.stop();
+  dashboard.stop();
 });

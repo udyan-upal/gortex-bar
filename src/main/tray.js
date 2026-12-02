@@ -27,7 +27,17 @@ function update(snapshot) {
   tray.setToolTip(tooltipFor(snapshot));
 }
 
-function create({ onToggle, onRefresh, onSync, onDaemon, onSettings, onQuit }) {
+function create({
+  onToggle,
+  onDashboard,
+  onStopDashboard,
+  isDashboardRunning,
+  onRefresh,
+  onSync,
+  onDaemon,
+  onSettings,
+  onQuit,
+}) {
   const iconPath = path.join(__dirname, '..', '..', 'assets', 'trayTemplate.png');
   const icon = nativeImage.createFromPath(iconPath);
   if (icon.isEmpty()) {
@@ -40,28 +50,35 @@ function create({ onToggle, onRefresh, onSync, onDaemon, onSettings, onQuit }) {
   tray = new Tray(icon);
   tray.setIgnoreDoubleClickEvents(true);
 
-  const menu = Menu.buildFromTemplate([
-    { label: 'Show gortex', click: () => onToggle() },
-    { label: 'Refresh now', click: () => onRefresh() },
-    { label: 'Sync', click: () => onSync() },
-    { type: 'separator' },
-    {
-      label: 'Start daemon',
-      click: () => onDaemon('start'),
-    },
-    {
-      label: 'Stop daemon',
-      click: () => onDaemon('stop'),
-    },
-    { type: 'separator' },
-    { label: 'Settings…', click: () => onSettings() },
-    { label: 'Open gortex docs', click: () => require('electron').shell.openExternal('https://gortex.dev/docs') },
-    { type: 'separator' },
-    { label: `Quit ${app.getName()}`, accelerator: 'Command+Q', click: () => onQuit() },
-  ]);
+  const buildMenu = () =>
+    Menu.buildFromTemplate([
+      { label: 'Show gortex', click: () => onToggle() },
+      { label: 'Open Dashboard', click: () => onDashboard && onDashboard() },
+      {
+        label: 'Stop Dashboard',
+        enabled: Boolean(isDashboardRunning && isDashboardRunning()),
+        click: () => onStopDashboard && onStopDashboard(),
+      },
+      { label: 'Refresh now', click: () => onRefresh() },
+      { label: 'Sync', click: () => onSync() },
+      { type: 'separator' },
+      {
+        label: 'Start daemon',
+        click: () => onDaemon('start'),
+      },
+      {
+        label: 'Stop daemon',
+        click: () => onDaemon('stop'),
+      },
+      { type: 'separator' },
+      { label: 'Settings…', click: () => onSettings() },
+      { label: 'Open gortex docs', click: () => require('electron').shell.openExternal('https://gortex.dev/docs') },
+      { type: 'separator' },
+      { label: `Quit ${app.getName()}`, accelerator: 'Command+Q', click: () => onQuit() },
+    ]);
 
   tray.on('click', () => onToggle());
-  tray.on('right-click', () => tray.popUpContextMenu(menu));
+  tray.on('right-click', () => tray.popUpContextMenu(buildMenu()));
 
   return tray;
 }

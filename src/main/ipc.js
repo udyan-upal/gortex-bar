@@ -8,11 +8,20 @@ const actions = require('./gortex/actions');
 const REPO_ACTIONS = new Set(['reindex', 'untrack']);
 const DAEMON_ACTIONS = new Set(['start', 'stop', 'restart']);
 
-function register({ snapshot, refresh, afterChange }) {
+function register({
+  snapshot,
+  refresh,
+  afterChange,
+  openDashboard,
+  stopDashboard,
+  isDashboardRunning,
+  onDashboardIdleChange,
+}) {
   ipcMain.handle('gx:bootstrap', () => ({
     snapshot: snapshot(),
     settings: settings.read(),
     appVersion: app.getVersion(),
+    dashboardRunning: Boolean(isDashboardRunning && isDashboardRunning()),
   }));
 
   ipcMain.handle('gx:refresh', async () => {
@@ -59,6 +68,9 @@ function register({ snapshot, refresh, afterChange }) {
 
     const clean = {};
     if ([5000, 15000, 60000].includes(patch.refreshMs)) clean.refreshMs = patch.refreshMs;
+    if (settings.DASHBOARD_IDLE_OPTIONS.includes(patch.dashboardIdleMs)) {
+      clean.dashboardIdleMs = patch.dashboardIdleMs;
+    }
     if (typeof patch.costModel === 'string' && /^[a-z0-9.-]+$/i.test(patch.costModel)) clean.costModel = patch.costModel;
     if (typeof patch.warnStale === 'boolean') clean.warnStale = patch.warnStale;
     if (typeof patch.launchAtLogin === 'boolean') {
@@ -68,6 +80,9 @@ function register({ snapshot, refresh, afterChange }) {
 
     const next = settings.write(clean);
 
+    if ('dashboardIdleMs' in clean && typeof onDashboardIdleChange === 'function') {
+      onDashboardIdleChange(next.dashboardIdleMs);
+    }
     if ('costModel' in clean) await refresh({ force: true, reason: 'model' });
 
     afterChange(snapshot());
@@ -82,6 +97,20 @@ function register({ snapshot, refresh, afterChange }) {
   ipcMain.handle('gx:open-docs', () => {
     shell.openExternal('https://gortex.dev/docs');
     return { ok: true };
+  });
+
+  ipcMain.handle('gx:open-dashboard', async () => {
+    if (typeof openDashboard !== 'function') {
+      return { ok: false, message: 'Dashboard handler is not configured.' };
+    }
+    return openDashboard();
+  });
+
+  ipcMain.handle('gx:stop-dashboard', () => {
+    if (typeof stopDashboard !== 'function') {
+      return { ok: false, message: 'Dashboard handler is not configured.' };
+    }
+    return stopDashboard();
   });
 
   ipcMain.handle('gx:bin-path', () => cli.resolveBinary());
