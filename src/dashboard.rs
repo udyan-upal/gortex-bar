@@ -1,6 +1,7 @@
 use crate::gortex::actions;
 use crate::gortex::cli::{self, RunOptions};
 use crate::gortex::models::{ActionResult, HttpAddr};
+use crate::local_tls;
 use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Empty, Full};
@@ -25,6 +26,7 @@ use tokio::net::TcpListener;
 use tokio::runtime::Handle;
 use tokio::sync::{Mutex, RwLock, broadcast, oneshot};
 use tokio::task::JoinHandle;
+use tokio_rustls::TlsAcceptor;
 
 pub const DEFAULT_DASHBOARD_PORT: u16 = 4748;
 pub const DEFAULT_IDLE_MS: u64 = 5 * 60 * 1000;
@@ -96,7 +98,7 @@ pub struct DashboardStatus {
 }
 
 struct ServerHandle {
-    port: u16,
+    public_url: String,
     shutdown_tx: Option<oneshot::Sender<()>>,
     accept_task: JoinHandle<()>,
     conn_tasks: Arc<Mutex<Vec<JoinHandle<()>>>>,
@@ -192,7 +194,7 @@ impl DashboardServer {
             .await
             .server
             .as_ref()
-            .map(|s| format!("http://127.0.0.1:{}", s.port))
+            .map(|s| s.public_url.clone())
     }
 
     fn resolve_idle_ms_locked(inner: &DashboardInner, override_ms: Option<u64>) -> u64 {
@@ -298,7 +300,7 @@ impl DashboardServer {
             match guard.server.as_ref() {
                 Some(s) => DashboardStatus {
                     running: true,
-                    url: Some(format!("http://127.0.0.1:{}", s.port)),
+                    url: Some(s.public_url.clone()),
                 },
                 None => DashboardStatus {
                     running: false,
@@ -317,11 +319,19 @@ impl DashboardServer {
     }
 
     pub async fn ensure_server(&self, idle_override: Option<u64>) -> ActionResult {
+        self.ensure_server_with_tls(idle_override, None).await
+    }
+
+    pub async fn ensure_server_with_tls(
+        &self,
+        idle_override: Option<u64>,
+        tls_acceptor: Option<TlsAcceptor>,
+    ) -> ActionResult {
         {
             let mut guard = self.inner.lock().await;
             guard.active_idle_ms = Self::resolve_idle_ms_locked(&guard, idle_override);
             if let Some(ref srv) = guard.server {
-                let url = format!("http://127.0.0.1:{}", srv.port);
+                let url = srv.public_url.clone();
                 drop(guard);
                 self.schedule_idle_stop().await;
                 return ActionResult {
@@ -341,11 +351,33 @@ impl DashboardServer {
             );
         };
 
-        let listener = match TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], DEFAULT_DASHBOARD_PORT))).await {
-            Ok(l) => l,
+        let want_https = tls_acceptor.is_some();
+        let (listener, port, active_tls) = match TcpListener::bind(SocketAddr::from((
+            [127, 0, 0, 1],
+            DEFAULT_DASHBOARD_PORT,
+        )))
+        .await
+        {
+            Ok(l) => {
+                let p = l.local_addr().map(|a| a.port()).unwrap_or(DEFAULT_DASHBOARD_PORT);
+                (l, p, tls_acceptor)
+            }
             Err(err) if err.kind() == std::io::ErrorKind::AddrInUse => {
+                // If 4748 is occupied by another process, fall back to an ephemeral HTTP port
+                // because the pf 443 -> 4748 redirect targets 4748 specifically.
                 match TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await {
-                    Ok(l) => l,
+                    Ok(l) => {
+                        let p = match l.local_addr() {
+                            Ok(addr) => addr.port(),
+                            Err(e) => {
+                                return ActionResult::fail(
+                                    "Could not determine dashboard server port.",
+                                    e.to_string(),
+                                );
+                            }
+                        };
+                        (l, p, None)
+                    }
                     Err(e) => {
                         return ActionResult::fail(
                             "Could not start local dashboard server.",
@@ -362,14 +394,14 @@ impl DashboardServer {
             }
         };
 
-        let port = match listener.local_addr() {
-            Ok(addr) => addr.port(),
-            Err(err) => {
-                return ActionResult::fail(
-                    "Could not determine dashboard server port.",
-                    err.to_string(),
-                );
-            }
+        let (public_origin, public_url) = if active_tls.is_some() && want_https {
+            (
+                local_tls::DASHBOARD_PUBLIC_ORIGIN.to_string(),
+                local_tls::DASHBOARD_PUBLIC_URL.to_string(),
+            )
+        } else {
+            let orig = format!("http://127.0.0.1:{port}");
+            (orig.clone(), orig)
         };
 
         let file_cache: Arc<RwLock<HashMap<String, Bytes>>> = Arc::new(RwLock::new(HashMap::new()));
@@ -380,6 +412,7 @@ impl DashboardServer {
         let cache_for_accept = file_cache.clone();
         let tasks_for_accept = conn_tasks.clone();
         let backend_for_accept = backend;
+        let origin_for_accept = Arc::new(public_origin);
 
         let accept_task = self.runtime.spawn(async move {
             loop {
@@ -391,25 +424,37 @@ impl DashboardServer {
                         let Ok((stream, _peer)) = accepted else {
                             continue;
                         };
-                        let io = TokioIo::new(stream);
                         let d_conn = d.clone();
                         let cache_conn = cache_for_accept.clone();
                         let backend_conn = backend_for_accept.clone();
+                        let origin_conn = origin_for_accept.clone();
+                        let tls_conn = active_tls.clone();
 
                         let task = d.runtime.spawn(async move {
                             let service = service_fn(move |req: Request<Incoming>| {
                                 let d_req = d_conn.clone();
                                 let cache_req = cache_conn.clone();
                                 let backend_req = backend_conn.clone();
+                                let origin_req = origin_conn.clone();
                                 async move {
                                     Ok::<_, std::convert::Infallible>(
-                                        d_req.handle_request(req, port, &backend_req, &cache_req).await,
+                                        d_req.handle_request(req, &origin_req, &backend_req, &cache_req).await,
                                     )
                                 }
                             });
-                            let _ = ServerBuilder::new(TokioExecutor::new())
-                                .serve_connection(io, service)
-                                .await;
+                            if let Some(acceptor) = tls_conn {
+                                if let Ok(tls_stream) = acceptor.accept(stream).await {
+                                    let io = TokioIo::new(tls_stream);
+                                    let _ = ServerBuilder::new(TokioExecutor::new())
+                                        .serve_connection(io, service)
+                                        .await;
+                                }
+                            } else {
+                                let io = TokioIo::new(stream);
+                                let _ = ServerBuilder::new(TokioExecutor::new())
+                                    .serve_connection(io, service)
+                                    .await;
+                            }
                         });
 
                         let mut list = tasks_for_accept.lock().await;
@@ -424,7 +469,7 @@ impl DashboardServer {
         {
             let mut guard = self.inner.lock().await;
             guard.server = Some(ServerHandle {
-                port,
+                public_url: public_url.clone(),
                 shutdown_tx: Some(shutdown_tx),
                 accept_task,
                 conn_tasks,
@@ -437,7 +482,7 @@ impl DashboardServer {
 
         ActionResult {
             ok: true,
-            url: Some(format!("http://127.0.0.1:{port}")),
+            url: Some(public_url),
             running: true,
             ..Default::default()
         }
@@ -464,7 +509,7 @@ impl DashboardServer {
     async fn handle_request(
         &self,
         req: Request<Incoming>,
-        port: u16,
+        origin: &str,
         backend: &AssetBackend,
         file_cache: &Arc<RwLock<HashMap<String, Bytes>>>,
     ) -> Response<RespBody> {
@@ -479,8 +524,7 @@ impl DashboardServer {
             return self.proxy_api_request(req).await;
         }
 
-        let origin = format!("http://127.0.0.1:{port}");
-        serve_static(req.method(), path, &origin, backend, file_cache).await
+        serve_static(req.method(), path, origin, backend, file_cache).await
     }
 
     async fn proxy_api_request(&self, req: Request<Incoming>) -> Response<RespBody> {
@@ -692,10 +736,7 @@ impl DashboardServer {
             if guard.opening {
                 return ActionResult {
                     ok: true,
-                    url: guard
-                        .server
-                        .as_ref()
-                        .map(|s| format!("http://127.0.0.1:{}", s.port)),
+                    url: guard.server.as_ref().map(|s| s.public_url.clone()),
                     running: guard.server.is_some(),
                     ..Default::default()
                 };
@@ -704,7 +745,36 @@ impl DashboardServer {
         }
 
         let result = async {
-            let srv_res = self.ensure_server(None).await;
+            let mut fallback_notice: Option<String> = None;
+            let tls_acceptor = if env::var("GX_NO_LOCAL_DOMAIN").as_deref() == Ok("1") {
+                None
+            } else {
+                let setup_res = tokio::task::spawn_blocking(|| {
+                    local_tls::ensure_local_domain_setup(DEFAULT_DASHBOARD_PORT)
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()));
+
+                match setup_res {
+                    Ok(()) => match local_tls::load_tls_acceptor() {
+                        Ok(acc) => Some(acc),
+                        Err(err) => {
+                            fallback_notice = Some(format!(
+                                "Local HTTPS cert could not be loaded ({err}); opened on localhost."
+                            ));
+                            None
+                        }
+                    },
+                    Err(reason) => {
+                        fallback_notice = Some(format!(
+                            "Opened on localhost ({reason}). Run scripts/setup-local-domain.sh for https://dash.gortex.local/."
+                        ));
+                        None
+                    }
+                }
+            };
+
+            let srv_res = self.ensure_server_with_tls(None, tls_acceptor).await;
             if !srv_res.ok {
                 return srv_res;
             }
@@ -724,17 +794,24 @@ impl DashboardServer {
                 };
             }
 
+            let (message, detail) = if daemon_res.restarted {
+                (
+                    "Daemon HTTP enabled · Dashboard opened.".to_string(),
+                    fallback_notice.unwrap_or_default(),
+                )
+            } else if let Some(notice) = fallback_notice {
+                ("Dashboard opened on localhost.".to_string(), notice)
+            } else {
+                (String::new(), String::new())
+            };
+
             ActionResult {
                 ok: true,
                 url: Some(url),
                 restarted: daemon_res.restarted,
                 running: true,
-                message: if daemon_res.restarted {
-                    "Daemon HTTP enabled · Dashboard opened.".to_string()
-                } else {
-                    String::new()
-                },
-                detail: String::new(),
+                message,
+                detail,
             }
         }
         .await;
