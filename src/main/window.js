@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const { BrowserWindow, screen, shell } = require('electron');
+const { app, BrowserWindow, screen, shell } = require('electron');
 const scheduler = require('./scheduler');
 
 let win = null;
@@ -41,6 +41,8 @@ function create() {
   win.on('blur', () => {
     if (!win || win.isDestroyed()) return;
     if (win.webContents.isDevToolsOpened()) return;
+    // Ignore transient blur events fired right as macOS dismisses a tray NSMenu.
+    if (Date.now() - lastShownAt < 200) return;
     lastBlurAt = Date.now();
     hide();
   });
@@ -99,9 +101,10 @@ function positionUnderTray(tray) {
 function show(tray) {
   if (!win || win.isDestroyed()) return;
   positionUnderTray(tray);
+  lastShownAt = Date.now();
+  if (process.platform === 'darwin') app.focus({ steal: true });
   win.show();
   win.focus();
-  lastShownAt = Date.now();
   // The feature: every open refreshes. setVisible(true) forces it.
   scheduler.setVisible(true);
 }
