@@ -1,5 +1,0 @@
-# pnpm 12 records build-script decisions here.
-# electron-winstaller is a Windows-only helper pulled in by electron-builder;
-# its install script is never needed on macOS.
-allowBuilds:
-  electron-winstaller: false
