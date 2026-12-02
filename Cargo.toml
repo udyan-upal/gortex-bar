@@ -1,6 +1,6 @@
 [package]
 name = "gortex-bar"
-version = "0.1.0"
+version = "0.1.2"
 edition = "2024"
 description = "A macOS menu bar app for gortex — live index status, token savings per repository, and daemon control."
 license = "MIT"
