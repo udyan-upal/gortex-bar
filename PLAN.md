@@ -75,7 +75,7 @@ Other surfaces checked and deliberately **not** in v1: `bench`, `eval`, `gain`, 
 { "version": "v0.64.11+c7abb9b", "pid": 85891, "uptime_seconds": 4460,
   "sessions": 4, "memory_bytes": 137892376, "ready": true, "warmup_seconds": 21,
   "search_backend": { "name": "sqlite-fts5", "doc_count": 22567 },
-  "tracked_repos": [ { "prefix": "scooby-Doo", "path": "...", "workspace": "scooby-Doo",
+  "tracked_repos": [ { "prefix": "atlas-web", "path": "...", "workspace": "atlas-web",
       "files": 2191, "nodes": 43006, "edges": 137283, "last_index_unix": 1796194303,
       "memory": { "total_bytes": 28626125 } } ],
   "workspaces": [ { "slug": "...", "repos": ["..."], "files": 10, "nodes": 63 } ] }
@@ -88,7 +88,7 @@ Other surfaces checked and deliberately **not** in v1: `bench`, `eval`, `gain`, 
   "first_seen": "2026-11-29T11:03:08Z", "path": "~/.gortex/sidecar.sqlite",
   "buckets": [ { "label": "Today", "tokens_saved": 183666, "percent_saved": 79.0,
       "cost_avoided_usd": { "claude-opus-5": 0.91833, "...": 0 } }, /* 7d, all-time */ ],
-  "per_repo": { "scooby-Doo": { "tokens_saved": 836168, "tokens_returned": 168785,
+  "per_repo": { "atlas-web": { "tokens_saved": 836168, "tokens_returned": 168785,
       "calls_counted": 111 } },
   "per_language": { "typescript": { "tokens_saved": 421674, "calls_counted": 117 } },
   "per_model": [ { "model": "claude-opus-5-5", "cost_avoided_usd": 3.90422 } ] }
@@ -112,7 +112,7 @@ costAvoided(repo, model) = repo.tokens_saved / 1e6 * unitPrice(model)
 
 Verified exact: `claude-opus-5` → `$5.00/Mtok`, `claude-sonnet-5` → `$2.00`, `gpt-5.4` → `$2.50`, `deepseek-chat` → `$0.27`.
 
-### 3.4 Facts measured on this machine (use as fixtures)
+### 3.4 Reference numbers (use as fixtures)
 
 | | |
 | --- | --- |
@@ -120,7 +120,7 @@ Verified exact: `claude-opus-5` → `$5.00/Mtok`, `claude-sonnet-5` → `$2.00`,
 | Ledger window | started 2026-11-29, 160 calls |
 | Tokens saved / returned | 1,009,117 / 270,850 → **78.84 %** |
 | Cost avoided (Opus 5) | $5.05 over 7 d |
-| Per repo | scooby-Doo 836,168 · type-n-flow 172,949 · gortex-mac 0 · querydeck / upals-portfolio *never called* |
+| Per repo | atlas-web 836,168 · orbit-api 172,949 · gortex-bar 0 · comet-ui / personal-site *never called* |
 | Per client | claude-code 682,710 · opencode 326,407 |
 | Daemon | 127 MB RSS, 4 sessions, 22.5k search docs, launchd unit not installed |
 
@@ -271,12 +271,12 @@ Compact formatter: `<1k → "312"`, `<1M → "184k"`, `≥1M → "1.01M"`; never
 │ └────────┴─────────┴──────────┘          │
 │                                          │
 │ BY REPOSITORY · ALL TIME           160 ↵ │   10.5 caps, muted
-│ ● scooby-Doo        43.0k nodes    836k  │
+│ ● atlas-web        43.0k nodes    836k  │
 │   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁               │   3px bar, accent
-│ ● type-n-flow        3.6k nodes    173k  │
-│ ● querydeck            1.4k nodes     —  │   muted, "no calls yet"
-│ ● upals-portfolio        525 nodes     —  │
-│ ○ gortex-mac              63 nodes     —  │
+│ ● orbit-api        3.6k nodes    173k  │
+│ ● comet-ui            1.4k nodes     —  │   muted, "no calls yet"
+│ ● personal-site        525 nodes     —  │
+│ ○ gortex-bar              63 nodes     —  │
 │                                          │
 │ ─────────────────────────────────────    │
 │ ● daemon up · 1h 14m · 128 MB · 4 sess.  │   footer 30
@@ -369,7 +369,7 @@ One button, four steps, each idempotent and individually logged:
 
 - Disabled (with tooltip) when the daemon is down — steps 1–2 require it; the button instead reads **Start daemon**.
 - Auto-sync triggers: popover open if last sync > 10 min; daemon transition down→up; `~/.gortex/config.yaml` mtime change (fs.watch, debounced 1 s).
-- Result toast: `Synced · 5 repos · 3 fresh · 0 stale` or `Synced · warning: 1 repo stale (scooby-Doo)`.
+- Result toast: `Synced · 5 repos · 3 fresh · 0 stale` or `Synced · warning: 1 repo stale (atlas-web)`.
 - Never auto-run `track`/`untrack` during sync — roster changes stay explicit user actions.
 
 ---
@@ -447,7 +447,7 @@ No new runtime dependencies. Dev-only: `node:test` + `node:assert` (built in) �
 1. `pnpm start` with the daemon up → numbers match `gortex savings` (1.01M / 78.8 % / $5.05).
 2. `gortex daemon stop` → app goes amber within 5 s, cached rows remain visible and labeled.
 3. Click **Start daemon** → spinner ≤ 30 s → green, counts repopulate.
-4. `gortex untrack upals-portfolio` in a terminal, then **Sync** → row disappears, toast reports 4 repos.
+4. `gortex untrack personal-site` in a terminal, then **Sync** → row disappears, toast reports 4 repos.
 5. `git commit` in a tracked repo, then **Sync** → freshness dot flips to stale until reindexed; **Reindex** clears it.
 6. Quit the app with the tray open → no orphan `gortex` child processes (`pgrep -f gortex | wc -l` unchanged).
 
@@ -460,7 +460,7 @@ No new runtime dependencies. Dev-only: `node:test` + `node:assert` (built in) �
 `design/menubar-preview.html` — static page, no build step, showing:
 
 1. **Overview (dark)** — the main state with the real numbers from this machine.
-2. **Repo detail (dark)** — scooby-Doo, the biggest saver.
+2. **Repo detail (dark)** — atlas-web, the biggest saver.
 3. **Daemon offline (light)** — cached snapshot + start affordance.
 4. **Settings (light)** — menu bar metric, cost model, login items.
 

@@ -1,8 +1,14 @@
-# gortex-mac
+# gortex-bar
 
 A macOS menu bar app for [gortex](https://gortex.dev/docs) — live index status, token savings per repository, and daemon control, without a terminal.
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
+![Electron](https://img.shields.io/badge/electron-45-47848f.svg)
+
 Just the gortex mark in the menu bar, no text. Click it and the popover opens **and refreshes immediately**, every time.
+
+Design reference: [`design/menubar-preview.html`](design/menubar-preview.html) — open it in a browser for the four states at full size.
 
 ## Requirements
 
@@ -11,10 +17,16 @@ Just the gortex mark in the menu bar, no text. Click it and the popover opens **
 - [pnpm](https://pnpm.io) (`brew install pnpm`)
 - gortex installed (`brew install zzet/tap/gortex`) with at least one repo tracked
 
+## Install
+
 ```bash
+git clone https://github.com/udyan-upal/gortex-bar.git
+cd gortex-bar
 pnpm install
 pnpm start
 ```
+
+The first run downloads the Electron binary (~100 MB) into `node_modules`.
 
 ## Using it
 
@@ -22,13 +34,13 @@ Look at the menu bar, next to the clock — there is no dock icon and no normal 
 
 | Action | Result |
 | --- | --- |
-| Click the menu bar item | Opens the popover **and forces a refresh** |
+| Click the menu bar icon | Opens the popover **and forces a refresh** |
 | Click it again (or click elsewhere) | Closes the popover |
 | Right-click it | Menu: Show, Refresh now, Sync, Start/Stop daemon, Settings, Docs, Quit |
 | Click a repository row | Detail view: freshness, graph size, calls, savings, Reindex / Reveal / Untrack |
 | `⟳` in the header | Manual refresh |
 | `⤨` in the footer | Sync: reconcile checkouts → reload roster → refresh |
-| Gear | Settings: menu bar title, refresh interval, cost model, login items |
+| Gear | Settings: refresh interval, cost model, login items |
 | Power | Quit |
 
 **Refresh behaviour.** Every open triggers a refresh, no matter how recent the last one was. If you click repeatedly while a refresh is still running, the extra request is queued and runs once the current one finishes, so the data you end up looking at is always from after your last click. Polling also runs every 5 s while the popover is open, and pauses when it is closed.
@@ -47,7 +59,7 @@ Look at the menu bar, next to the clock — there is no dock icon and no normal 
 main.js                     bootstrap: window, tray, scheduler, IPC
 src/main/
   window.js                 popover window, positioning, blur-to-hide, toggle
-  tray.js                   icon, menu bar title, context menu
+  tray.js                   icon and context menu
   ipc.js                    validated IPC surface
   preload.js                contextBridge → window.gortex
   scheduler.js              polling, single-flight refresh, trailing refresh
@@ -97,16 +109,6 @@ They are joined on repository path/prefix into one snapshot, cached to disk so t
 - **Start menu bar at login** — macOS login item for this app.
 - **Warn when a repo is stale** — amber dot in the list.
 
-## Troubleshooting
-
-**"gortex is not installed"** — the binary wasn't on `PATH` or in the usual Homebrew locations. Install it with `brew install zzet/tap/gortex`, then reopen the popover.
-
-**"Daemon is not running"** — the popover keeps showing the last cached numbers and offers **Start daemon**. If it doesn't come up, check `gortex daemon logs`.
-
-**A repo says it is stale** — its HEAD moved past the indexed commit. Open it and hit **Reindex** (runs `gortex track <path> --wait`, which re-indexes in place).
-
-**Numbers look low** — `savings` only counts gortex MCP tool calls. A repo you never queried from an agent will show `no calls yet`.
-
 ## Development
 
 ```bash
@@ -118,6 +120,26 @@ GX_SHOT_OFFLINE=1 pnpm start                      # render the daemon-down state
 
 The `GX_SHOT*` variables are how the visual checks in `design/` were produced; they are inert without them.
 
+## Troubleshooting
+
+**"gortex is not installed"** — the binary wasn't on `PATH` or in the usual Homebrew locations. Install it with `brew install zzet/tap/gortex`, then reopen the popover.
+
+**"Daemon is not running"** — the popover keeps showing the last cached numbers and offers **Start daemon**. If it doesn't come up, check `gortex daemon logs`.
+
+**Nothing appears in the menu bar** — the menu bar may be full or the item may be behind the notch. Quit a menu bar extra, or Command-drag the icon to a visible spot.
+
+**A repo says it is stale** — its HEAD moved past the indexed commit. Open it and hit **Reindex** (runs `gortex track <path> --wait`, which re-indexes in place).
+
+**Numbers look low** — `savings` only counts gortex MCP tool calls. A repo you never queried from an agent will show `no calls yet`.
+
+**The app seems to ignore `pnpm start`** — a previous instance is holding the single-instance lock. `pkill -f "gortex-bar/node_modules"` and start once.
+
+## Contributing
+
+Bug reports, fixes, and small features are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Please open an issue before adding a new view or setting.
+
 ## License
 
-ISC. Bundled Inter is licensed under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+[MIT](LICENSE) © 2026 Udyan Upal.
+
+Bundled Inter is licensed under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
