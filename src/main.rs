@@ -91,7 +91,7 @@ fn open_popover(
         let should_ignore = mgr_for_blur
             .borrow()
             .last_shown_at
-            .is_some_and(|t| t.elapsed() < Duration::from_millis(200));
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(250));
         if should_ignore {
             return;
         }
@@ -114,19 +114,29 @@ fn open_popover(
         window.remove_window();
     });
 
-    if let Ok(handle) = cx.open_window(options, |window, cx| {
+    // Mark shown and activate before opening so transient activation events during
+    // window creation or tray NSMenu dismissal cannot immediately blur-close it.
+    mgr.borrow_mut().last_shown_at = Some(Instant::now());
+    platform::activate_app();
+
+    match cx.open_window(options, |window, cx| {
         cx.new(|cx| PopoverView::new(model_for_win, window, cx, on_blur, on_dismiss))
     }) {
-        {
-            let mut state = mgr.borrow_mut();
-            state.window = Some(handle);
-            state.last_shown_at = Some(Instant::now());
+        Ok(handle) => {
+            {
+                let mut state = mgr.borrow_mut();
+                state.window = Some(handle);
+                state.last_shown_at = Some(Instant::now());
+            }
+            platform::activate_app();
+            let _ = handle.update(cx, |_view, window, _cx| {
+                window.activate_window();
+            });
+            scheduler.set_visible(true);
         }
-        platform::activate_app();
-        let _ = handle.update(cx, |_view, window, _cx| {
-            window.activate_window();
-        });
-        scheduler.set_visible(true);
+        Err(err) => {
+            eprintln!("gortex-bar: failed to open popover window: {err:#}");
+        }
     }
 }
 
@@ -154,7 +164,10 @@ fn toggle_popover(
 fn main() {
     let _single_instance = match SingleInstanceLock::acquire() {
         Some(lock) => lock,
-        None => return,
+        None => {
+            eprintln!("gortex-bar is already running. Look for the gortex icon in the menu bar.");
+            return;
+        }
     };
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -347,6 +360,31 @@ fn main() {
                 }
             })
             .detach();
+
+            // If gortex is not installed, open the popover on launch so the
+            // "gortex is not installed" banner is visible without a click.
+            // Wait briefly so the status item has a frame to anchor to.
+            if cli::resolve_binary().is_none() && std::env::var("GX_SHOT_VIEW").is_err() {
+                let mgr_for_launch = popover_mgr.clone();
+                let model_for_launch = model.clone();
+                let tray_for_launch = tray.clone();
+                let sched_for_launch = scheduler.clone();
+                cx.spawn(async move |cx| {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(600))
+                        .await;
+                    let _ = cx.update(|cx| {
+                        open_popover(
+                            &mgr_for_launch,
+                            &model_for_launch,
+                            &tray_for_launch,
+                            &sched_for_launch,
+                            cx,
+                        );
+                    });
+                })
+                .detach();
+            }
 
             // Support dev preview flags (GX_SHOT_VIEW=settings|repo) to open popover immediately.
             if let Ok(view_name) = std::env::var("GX_SHOT_VIEW") {
