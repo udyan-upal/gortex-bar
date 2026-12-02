@@ -3,7 +3,7 @@
 > A macOS menu bar app for [gortex](https://gortex.dev/docs): live index status, token savings per repository, and daemon control without a terminal.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-1.1.0-informational.svg)
+![Version](https://img.shields.io/badge/version-0.1.0-informational.svg)
 ![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 ![Rust](https://img.shields.io/badge/rust-gpui-dea584.svg)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)

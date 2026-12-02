@@ -1,5 +1,6 @@
 use crate::format;
 use crate::gortex::actions::DaemonAction;
+use crate::gortex::cli;
 use crate::gortex::models::Snapshot;
 use crate::ui::app_model::{AppModel, ToastMessage};
 use crate::ui::assets::{
@@ -289,9 +290,12 @@ pub fn offline_banner(
         return None;
     }
 
-    let missing = snapshot
-        .map(Snapshot::has_missing_binary_error)
-        .unwrap_or(false);
+    // Check the binary directly too, so the install prompt shows on first
+    // launch before any snapshot exists (resolve_binary caches only hits).
+    let missing = cli::resolve_binary().is_none()
+        || snapshot
+            .map(Snapshot::has_missing_binary_error)
+            .unwrap_or(false);
 
     let warn = theme.warn;
     let warn_bg = theme.warn_bg;
