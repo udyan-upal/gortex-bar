@@ -1,0 +1,16 @@
+{
+  "name": "gortex-mac",
+  "version": "1.0.0",
+  "description": "macOS Electron menu bar Hello World app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}

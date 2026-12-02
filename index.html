@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hello World</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --text-primary: rgba(0, 0, 0, 0.88);
+        --text-secondary: rgba(0, 0, 0, 0.55);
+        --border-color: rgba(0, 0, 0, 0.12);
+        --btn-bg: rgba(0, 0, 0, 0.06);
+        --btn-bg-hover: rgba(0, 0, 0, 0.12);
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --text-primary: rgba(255, 255, 255, 0.92);
+          --text-secondary: rgba(255, 255, 255, 0.6);
+          --border-color: rgba(255, 255, 255, 0.16);
+          --btn-bg: rgba(255, 255, 255, 0.1);
+          --btn-bg-hover: rgba(255, 255, 255, 0.18);
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+        background: transparent;
+        color: var(--text-primary);
+        user-select: none;
+        overflow: hidden;
+      }
+
+      .popover {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 16px;
+        border-radius: 12px;
+        border: 1px solid var(--border-color);
+      }
+
+      .message {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+
+      .footer {
+        display: flex;
+        justify-content: flex-end;
+      }
+
+      .quit-btn {
+        appearance: none;
+        border: none;
+        border-radius: 6px;
+        padding: 4px 10px;
+        font-size: 11px;
+        font-weight: 500;
+        font-family: inherit;
+        color: var(--text-secondary);
+        background: var(--btn-bg);
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .quit-btn:hover {
+        background: var(--btn-bg-hover);
+        color: var(--text-primary);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="popover">
+      <div class="message">hello world</div>
+      <div class="footer">
+        <button id="quit-btn" class="quit-btn" type="button">Quit</button>
+      </div>
+    </main>
+    <script src="./renderer.js"></script>
+  </body>
+</html>
