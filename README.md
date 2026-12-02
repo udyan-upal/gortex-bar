@@ -12,6 +12,8 @@ Just the gortex mark in the menu bar, no text. Click it and the popover opens **
 
 Design reference: [`design/menubar-preview.html`](design/menubar-preview.html) — open it in a browser for the four states at full size.
 
+> **Roadmap:** a native rewrite in Rust + [GPUI](https://gpui.rs), with the logic migrated and verified by [rust-anything](https://github.com/erkamyaman/rust-anything), is planned on this branch — see [PLAN-RUST.md](PLAN-RUST.md).
+
 ## Requirements
 
 - macOS
