@@ -29,11 +29,31 @@
       <span class="ver">${version ? esc(version) : ""}</span>`;
   }
 
-  function refreshButton(state) {
+  function headActions(state) {
+    const opening = Boolean(state.openingDashboard);
+    const running = Boolean(state.dashboardRunning);
+    const dashControl = running
+      ? `
+        <span class="dashgroup">
+          <button class="dashbtn live ${opening ? "busy" : ""}" data-act="dashboard" ${opening ? "disabled" : ""} title="Open web dashboard in browser (server running)" aria-label="Open Dashboard">
+            <span class="dot"></span><span>${opening ? "Opening…" : "Dashboard"}</span>${ic("external")}
+          </button>
+          <button class="dashstop" data-act="stop-dashboard" title="Stop dashboard server" aria-label="Stop Dashboard">
+            ${ic("stop")}
+          </button>
+        </span>`
+      : `
+        <button class="dashbtn ${opening ? "busy" : ""}" data-act="dashboard" ${opening ? "disabled" : ""} title="Open web dashboard in browser" aria-label="Open Dashboard">
+          <span>${opening ? "Opening…" : "Dashboard"}</span>${ic("external")}
+        </button>`;
+
     return `
-      <button class="iconbtn ${state.busy ? "spinning" : ""}" data-act="refresh" title="Refresh now" aria-label="Refresh now">
-        ${ic("refresh")}
-      </button>`;
+      <span class="head-acts">
+        ${dashControl}
+        <button class="iconbtn ${state.busy ? "spinning" : ""}" data-act="refresh" title="Refresh now" aria-label="Refresh now">
+          ${ic("refresh")}
+        </button>
+      </span>`;
   }
 
   function bucketFor(savings, range) {
@@ -107,9 +127,9 @@
     const snap = state.snapshot;
     const d = snap && snap.daemon;
     if (!d) {
-      return `<span class="dot off"></span>offline <span class="sep">·</span> showing cache`;
+      return `<span class="fstatus"><span class="dot off"></span><span class="ftext">offline <span class="sep">·</span> showing cache</span></span>`;
     }
-    return `<span class="dot"></span>daemon up <span class="sep">·</span> ${f.duration(d.uptimeSec)} <span class="sep">·</span> ${f.bytes(d.memoryBytes)} <span class="sep">·</span> ${d.sessions} sess.`;
+    return `<span class="fstatus"><span class="dot"></span><span class="ftext">daemon up <span class="sep">·</span> ${f.duration(d.uptimeSec)} <span class="sep">·</span> ${f.bytes(d.memoryBytes)} <span class="sep">·</span> ${d.sessions} sess.</span></span>`;
   }
 
   function footActions(state) {
@@ -136,7 +156,7 @@
       : "waiting for gortex…";
 
     return `
-      ${head(state, brand(state), refreshButton(state))}
+      ${head(state, brand(state), headActions(state))}
       ${offlineBanner(state)}
       <div class="hero" ${snap.daemon ? "" : 'style="opacity:.62"'}>
         <div class="kicker">Tokens saved · ${rangeLabel(range)}</div>
@@ -264,6 +284,18 @@
                     `<option value="${esc(m)}" ${m === s.costModel ? "selected" : ""}>${esc(f.modelName(m))} · ${esc(f.priceLabel(price[m]))}</option>`,
                 )
                 .join("")}
+            </select>
+          </div>
+        </div>
+        <div class="set">
+          <div><div class="k">Dashboard idle stop</div><div class="hint">Auto-stop server when unused</div></div>
+          <div class="ctl">
+            <select class="select" data-act="dashboard-idle">
+              <option value="60000" ${s.dashboardIdleMs === 60000 ? "selected" : ""}>1 minute</option>
+              <option value="300000" ${(s.dashboardIdleMs ?? 300000) === 300000 ? "selected" : ""}>5 minutes</option>
+              <option value="900000" ${s.dashboardIdleMs === 900000 ? "selected" : ""}>15 minutes</option>
+              <option value="1800000" ${s.dashboardIdleMs === 1800000 ? "selected" : ""}>30 minutes</option>
+              <option value="0" ${s.dashboardIdleMs === 0 ? "selected" : ""}>Never</option>
             </select>
           </div>
         </div>

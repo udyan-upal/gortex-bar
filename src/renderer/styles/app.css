@@ -110,7 +110,111 @@ body {
 .ver {
   font-size: 10.5px;
   color: var(--text-3);
+}
+
+.head-acts {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.dashbtn {
+  appearance: none;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 500;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 0.5px solid var(--btn-border);
+  background: var(--btn-bg);
+  color: var(--text-1);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+  -webkit-app-region: no-drag;
+}
+
+.dashbtn svg {
+  color: var(--text-2);
+  flex: none;
+}
+
+.dashbtn:hover {
+  filter: brightness(1.15);
+}
+
+.dashbtn:hover svg {
+  color: var(--text-1);
+}
+
+.dashbtn:active {
+  transform: scale(0.97);
+}
+
+.dashbtn[disabled],
+.dashbtn.busy {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dashgroup {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  border-radius: 6px;
+  border: 0.5px solid var(--btn-border);
+  background: var(--btn-bg);
+  overflow: hidden;
+  flex: none;
+}
+
+.dashgroup .dashbtn {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  height: 100%;
+  padding: 0 7px;
+  gap: 5px;
+}
+
+.dashgroup .dashbtn:hover {
+  filter: none;
+  background: var(--fill);
+}
+
+.dashgroup .dashbtn .dot {
+  width: 5px;
+  height: 5px;
+}
+
+.dashstop {
+  appearance: none;
+  border: none;
+  border-left: 0.5px solid var(--hair);
+  background: transparent;
+  color: var(--text-2);
+  width: 22px;
+  height: 100%;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  -webkit-app-region: no-drag;
+}
+
+.dashstop:hover {
+  background: rgba(255, 69, 58, 0.16);
+  color: var(--danger);
+}
+
+.dashstop:active {
+  transform: scale(0.94);
 }
 
 .iconbtn {
@@ -371,9 +475,24 @@ body {
   padding: 7px 8px 8px 14px;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 10.5px;
   color: var(--text-2);
+  white-space: nowrap;
+}
+
+.foot .fstatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.foot .ftext {
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
