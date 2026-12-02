@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build and publish, e.g. v1.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  release:
+    name: Build & publish macOS app
+    runs-on: macos-14
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - name: Checkout (with web/ submodule)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Verify tag matches Cargo.toml version
+        run: |
+          VERSION="$(awk -F '"' '/^version =/{print $2; exit}' Cargo.toml)"
+          if [[ "${TAG#v}" != "${VERSION}" ]]; then
+            echo "::error::Tag ${TAG} does not match Cargo.toml version ${VERSION}"
+            exit 1
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # Build web first: build.rs embeds build/web/ into the binary at compile time.
+      - name: Build web dashboard
+        run: node scripts/build-web.mjs
+
+      - name: Run tests
+        run: cargo test --release --locked
+
+      - name: Bundle universal app
+        run: ./scripts/bundle-app.sh --universal
+
+      - name: Verify bundle
+        run: |
+          APP=dist/gortex-bar.app
+          test -f "$APP/Contents/Resources/build/web/index.html" || {
+            echo "::error::Web dashboard missing from app bundle"; exit 1; }
+          lipo -info "$APP/Contents/MacOS/gortex-bar"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+      - name: Package zip and dmg
+        run: |
+          mkdir -p release
+          ZIP="release/gortex-bar-${VERSION}-macos-universal.zip"
+          DMG="release/gortex-bar-${VERSION}-macos-universal.dmg"
+          ditto -c -k --sequesterRsrc --keepParent dist/gortex-bar.app "$ZIP"
+
+          STAGE="$(mktemp -d)"
+          ditto dist/gortex-bar.app "$STAGE/gortex-bar.app"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "gortex-bar ${VERSION}" -srcfolder "$STAGE" \
+            -ov -format UDZO "$DMG"
+
+          cd release && shasum -a 256 * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: gortex-bar ${{ env.VERSION }}
+          generate_release_notes: true
+          files: release/*
+          body: |
+            ## Install
+
+            1. Download `gortex-bar-${{ env.VERSION }}-macos-universal.dmg` (or the `.zip`).
+            2. Drag **gortex-bar.app** into **Applications**.
+            3. The app is ad-hoc signed, not notarized. On first launch, right-click → **Open**,
+               or run: `xattr -dr com.apple.quarantine /Applications/gortex-bar.app`
+
+            Requires the [`gortex`](https://github.com/gortexhq) CLI. If it is not found on
+            launch, gortex-bar opens its popover with an install prompt.
+
+            The local web dashboard is bundled inside the app.

@@ -12,9 +12,11 @@ VERSION="$(awk -F '"' '/^version =/{print $2; exit}' "$ROOT/Cargo.toml")"
 APP_DIR="$ROOT/dist/${APP_NAME}.app"
 
 BUILD_WEB=0
+UNIVERSAL=0
 for arg in "$@"; do
   case "$arg" in
     --build-web) BUILD_WEB=1 ;;
+    --universal) UNIVERSAL=1 ;;
   esac
 done
 
@@ -28,10 +30,21 @@ if [[ "$BUILD_WEB" -eq 1 || ! -f "$ROOT/build/web/index.html" ]]; then
   fi
 fi
 
-echo "  Building release binary (${APP_NAME} v${VERSION})…"
-cargo build --release --manifest-path "$ROOT/Cargo.toml"
-
-BIN="$ROOT/target/release/${APP_NAME}"
+if [[ "$UNIVERSAL" -eq 1 ]]; then
+  echo "  Building universal release binary (${APP_NAME} v${VERSION})…"
+  for target in aarch64-apple-darwin x86_64-apple-darwin; do
+    cargo build --release --target "$target" --manifest-path "$ROOT/Cargo.toml"
+  done
+  mkdir -p "$ROOT/target/universal-apple-darwin/release"
+  BIN="$ROOT/target/universal-apple-darwin/release/${APP_NAME}"
+  lipo -create -output "$BIN" \
+    "$ROOT/target/aarch64-apple-darwin/release/${APP_NAME}" \
+    "$ROOT/target/x86_64-apple-darwin/release/${APP_NAME}"
+else
+  echo "  Building release binary (${APP_NAME} v${VERSION})…"
+  cargo build --release --manifest-path "$ROOT/Cargo.toml"
+  BIN="$ROOT/target/release/${APP_NAME}"
+fi
 if [[ ! -x "$BIN" ]]; then
   echo "  ✗ Release binary not found at $BIN" >&2
   exit 1
@@ -86,6 +99,15 @@ cat > "$APP_DIR/Contents/Info.plist" <<EOF
 </dict>
 </plist>
 EOF
+
+# Ad-hoc sign the whole bundle so the binary and its resources share one
+# signature. Set CODESIGN_IDENTITY to sign with a real Developer ID instead.
+if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+  codesign --force --deep --options runtime --timestamp \
+    --sign "$CODESIGN_IDENTITY" "$APP_DIR"
+else
+  codesign --force --deep --sign - "$APP_DIR"
+fi
 
 echo ""
 echo "  ✓ Built $APP_DIR"
