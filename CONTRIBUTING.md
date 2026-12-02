@@ -1,6 +1,6 @@
 # Contributing to gortex-bar
 
-Thanks for taking the time to contribute. This is a small, dependency-free Electron app — the whole point is that it stays easy to read and easy to run.
+Thanks for taking the time to contribute. This is a native macOS menu bar app written in Rust with GPUI — the goal is to keep it fast, self-contained, and easy to maintain.
 
 ## Ways to help
 
@@ -13,66 +13,62 @@ Please keep changes inside the app's remit: if a feature is really a gortex feat
 ## Development setup
 
 ```bash
-git clone https://github.com/udyan-upal/gortex-bar.git
+git clone --recurse-submodules https://github.com/udyan-upal/gortex-bar.git
 cd gortex-bar
-pnpm install
-pnpm start
+node scripts/build-web.mjs   # only needed for the web dashboard
+cargo run
 ```
 
-Requirements: macOS, Node.js 22.12+, pnpm, and a working `gortex` install with at least one tracked repo (`gortex daemon start`, `gortex track <path>`).
+If you cloned without `--recurse-submodules`, run `git submodule update --init --recursive` before `node scripts/build-web.mjs`.
+
+Requirements: macOS 12+, Rust (edition 2024), Node.js 20+ (only for building `web/`), and a working `gortex` install with at least one tracked repo (`gortex daemon start`, `gortex track <path>`).
 
 Useful flags while iterating:
 
 ```bash
-GX_DEVTOOLS=1 pnpm start                          # renderer devtools available
-GX_SHOT=/tmp/shot.png pnpm start                  # screenshot the popover, then quit
-GX_SHOT_VIEW=repo GX_SHOT_REPO=/path pnpm start   # screenshot the repo detail view
-GX_SHOT_VIEW=settings pnpm start                  # screenshot settings
-GX_SHOT_OFFLINE=1 pnpm start                      # render the daemon-down state
-GX_SHOT_THEME=light pnpm start                    # force the light appearance
-GX_SHOT_DISPLAY=retina pnpm start                 # capture at 2× on the Retina display
-GX_SHOT_DEMO=1 pnpm start                         # swap real repo names for examples
+cargo test                                        # run unit & local HTTP server tests
+GX_SHOT_VIEW=repo GX_SHOT_REPO=/path cargo run    # open directly on the repo detail view
+GX_SHOT_VIEW=settings cargo run                   # open directly on settings
+GX_SHOT_OFFLINE=1 cargo run                       # render the daemon-down state
+GX_SHOT_THEME=light cargo run                     # force the light appearance
 ```
 
 ## Project shape
 
-There is **no build step** and there are **no runtime dependencies**. Keep it that way unless there is a very good reason.
+The desktop app compiles into a single Rust + GPUI binary. The optional web dashboard lives in the `web/` git submodule ([gortexhq/web](https://github.com/gortexhq/web)) and is static-exported into `build/web/` by `node scripts/build-web.mjs`. Changes to the dashboard itself belong upstream in that repository.
 
-- `main.js` — bootstrap only. Wiring lives in `src/main/`.
-- `src/main/` — CommonJS modules. All I/O (spawning `gortex`, reading/writing JSON, polling) happens here.
-- `src/main/gortex/` — everything that knows about the gortex CLI: `cli.js` (binary resolution, spawn, parse), `queries.js` (payloads → snapshot), `actions.js` (mutations).
-- `src/renderer/` — sandboxed, no Node. Classic scripts on a `window.GX` namespace (no bundler, no ES modules over `file://`).
-- `src/renderer/views/` — pure functions of state → HTML strings. No framework.
+- `src/main.rs` — bootstrap, single-instance lock, tray setup, popover window lifecycle, and Tokio↔GPUI channel bridges.
+- `src/gortex/` — everything that knows about the gortex CLI: `cli.rs` (binary resolution, spawn, JSON extraction), `models.rs` (typed Snapshot/action structs), `queries.rs` (parallel payloads → snapshot), `actions.rs` (mutations).
+- `src/dashboard.rs` — local Hyper HTTP server for `build/web/` plus a streaming `/v1/*` proxy to the daemon's HTTP API.
+- `src/scheduler.rs` — polling, single-flight refresh, trailing refresh queuing, and exponential backoff.
+- `src/platform.rs` & `src/tray.rs` — macOS Accessory activation policy, tray-anchored bounds calculation, native `NSStatusItem` & context menu.
+- `src/ui/` — GPUI views (`overview.rs`, `repo_detail.rs`, `settings_view.rs`), shared `AppModel`, dark/light `Theme`, and embedded SVG `AssetSource`.
 
-Data flow: main process polls → builds one `Snapshot` → pushes it to the renderer → the renderer re-renders from it. The renderer never fetches anything itself.
+Data flow: Tokio scheduler polls → builds one `Snapshot` → broadcasts to the GPUI `AppModel` → views re-render reactively and the tray tooltip updates.
 
 ## Conventions
 
-- **No shell.** Spawn with argument arrays and `shell: false`. Never interpolate a path or user input into a command string.
-- **Validate at the IPC boundary.** Every action and repository path is checked in `src/main/ipc.js` before it reaches `actions.js`.
-- **Keep `contextIsolation` on** and the CSP strict. Fonts and assets stay local.
-- **Never block the UI.** Anything slow goes in the main process with a timeout, and the popover paints from the cached snapshot first.
-- **Defensive parsing.** gortex's `--json` shapes are not a stability contract: tolerate unknown keys, strip leading non-JSON log lines, and degrade to the cached view rather than throwing.
-- **Style.** 2-space indent, single quotes in main-process modules, double quotes in renderer scripts (matching what is there), semicolons, no TypeScript. Match the surrounding file instead of reformatting it.
+- **No shell.** Spawn commands with `tokio::process::Command` and argument slices. Never interpolate a path or user input into a shell string.
+- **Validate inputs.** Validate repository paths against the tracked snapshot roster and reject path traversal in `dashboard.rs`.
+- **Keep assets embedded.** Icons live under `assets/icons/*.svg` and compile directly into the binary via `AssetSource`.
+- **Never block the UI thread.** All CLI subprocesses and network calls run on the Tokio runtime; the popover paints from the cached snapshot immediately.
+- **Defensive parsing.** gortex's `--json` shapes are not a stability contract: tolerate unknown keys, strip leading non-JSON log lines, and degrade to the cached view rather than panicking.
 - **Commits.** Imperative, sentence case, no prefix scrum: `Add daemon restart to the tray menu`, `Fix stale flag for unindexed repos`.
 
 ## Packaging
 
-`pnpm build` runs electron-builder and writes `dist/`. Two things to keep working:
+`./scripts/bundle-app.sh` builds the release binary and writes `dist/gortex-bar.app` (including `Contents/Resources/build/web` if built). Keep `assets/icon.icns` in sync with `assets/icon.png` (1024×1024).
 
-- `assets/icon.icns` — regenerate from `assets/icon.png` if you change the mark (`iconutil`), and keep `assets/icon.png` at 1024×1024.
-- **asar stays off** — the tray image is read by `nativeImage` and the Inter font is loaded by Chromium; both need real files, so do not flip `asar` on without moving the assets to `asarUnpack` and resolving them from `process.resourcesPath`.
-
-Unsigned builds are expected (`identity: null`). See the README for the Gatekeeper note.
+Unsigned builds are expected. See the README for the Gatekeeper note.
 
 ## Pull requests
 
-Before opening one:
+Opening a pull request pre-fills the [pull request template](.github/PULL_REQUEST_TEMPLATE.md). Fill in every section and tick the checklist. Before opening one:
 
-1. `pnpm start` works from a clean install, and the popover renders with the daemon both up and down (use `GX_SHOT_OFFLINE=1` for the latter).
-2. `node --check` passes on every file you touched.
-3. `pnpm build` succeeds if you changed `package.json`, the assets, or anything under `src/main/`.
-4. You have not added a runtime dependency, a build step for the renderer, or a remote asset.
+1. `cargo test` passes with zero warnings.
+2. `cargo run` works cleanly and the popover renders with the daemon both up and down (use `GX_SHOT_OFFLINE=1` for the latter).
+3. `./scripts/bundle-app.sh` succeeds if you changed `Cargo.toml`, `assets/`, `scripts/`, or macOS platform code.
+4. The `web/` submodule remains unmodified.
 5. The change is described in the PR body with a screenshot or a short clip when the UI moved.
 
 Maintainers will review for correctness, the security posture above, and whether the change keeps the app small.
