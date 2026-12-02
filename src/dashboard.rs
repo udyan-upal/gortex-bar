@@ -30,6 +30,63 @@ pub const DEFAULT_DASHBOARD_PORT: u16 = 4748;
 pub const DEFAULT_IDLE_MS: u64 = 5 * 60 * 1000;
 pub const ORIGIN_SENTINEL: &str = "http://__GORTEX_ORIGIN__";
 
+include!(concat!(env!("OUT_DIR"), "/bundled_web.rs"));
+
+#[derive(Debug, Clone)]
+enum AssetBackend {
+    Bundled,
+    Disk(PathBuf),
+}
+
+fn has_bundled_web() -> bool {
+    lookup_bundled_raw("index.html").is_some()
+}
+
+fn lookup_bundled_raw(rel_path: &str) -> Option<&'static [u8]> {
+    BUNDLED_WEB_FILES
+        .binary_search_by_key(&rel_path, |(path, _)| *path)
+        .ok()
+        .map(|idx| BUNDLED_WEB_FILES[idx].1)
+}
+
+fn resolve_bundled_path(pathname: &str) -> Option<&'static str> {
+    let decoded = percent_decode_str(pathname).decode_utf8().ok()?;
+    let mut parts: Vec<&str> = Vec::new();
+    for segment in decoded.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => return None,
+            s => parts.push(s),
+        }
+    }
+
+    let trailing_slash = decoded.ends_with('/');
+    let rel = parts.join("/");
+    let mut candidates = Vec::new();
+
+    if rel.is_empty() {
+        candidates.push("index.html".to_string());
+    } else if trailing_slash {
+        candidates.push(format!("{rel}/index.html"));
+    } else {
+        candidates.push(rel.clone());
+        candidates.push(format!("{rel}/index.html"));
+        candidates.push(format!("{rel}.html"));
+    }
+
+    for candidate in candidates {
+        if let Ok(idx) = BUNDLED_WEB_FILES.binary_search_by_key(&candidate.as_str(), |(p, _)| *p) {
+            return Some(BUNDLED_WEB_FILES[idx].0);
+        }
+    }
+
+    if let Ok(idx) = BUNDLED_WEB_FILES.binary_search_by_key(&"index.html", |(p, _)| *p) {
+        Some(BUNDLED_WEB_FILES[idx].0)
+    } else {
+        None
+    }
+}
+
 type RespBody = BoxBody<Bytes, hyper::Error>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -276,13 +333,13 @@ impl DashboardServer {
             }
         }
 
-        let root = self.web_root().await;
-        if !root.join("index.html").is_file() {
+        let backend = self.resolve_asset_backend().await;
+        let Some(backend) = backend else {
             return ActionResult::fail(
                 "Dashboard build not found.",
-                "Run `node scripts/build-web.mjs` to build the web/ submodule.",
+                "Run `node scripts/build-web.mjs` and rebuild gortex-bar to bundle the web/ submodule.",
             );
-        }
+        };
 
         let listener = match TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], DEFAULT_DASHBOARD_PORT))).await {
             Ok(l) => l,
@@ -315,7 +372,6 @@ impl DashboardServer {
             }
         };
 
-        let canonical_root = fs::canonicalize(&root).unwrap_or(root);
         let file_cache: Arc<RwLock<HashMap<String, Bytes>>> = Arc::new(RwLock::new(HashMap::new()));
         let conn_tasks: Arc<Mutex<Vec<JoinHandle<()>>>> = Arc::new(Mutex::new(Vec::new()));
         let (shutdown_tx, mut shutdown_rx) = oneshot::channel::<()>();
@@ -323,7 +379,7 @@ impl DashboardServer {
         let d = self.clone();
         let cache_for_accept = file_cache.clone();
         let tasks_for_accept = conn_tasks.clone();
-        let root_for_accept = canonical_root.clone();
+        let backend_for_accept = backend;
 
         let accept_task = self.runtime.spawn(async move {
             loop {
@@ -338,16 +394,16 @@ impl DashboardServer {
                         let io = TokioIo::new(stream);
                         let d_conn = d.clone();
                         let cache_conn = cache_for_accept.clone();
-                        let root_conn = root_for_accept.clone();
+                        let backend_conn = backend_for_accept.clone();
 
                         let task = d.runtime.spawn(async move {
                             let service = service_fn(move |req: Request<Incoming>| {
                                 let d_req = d_conn.clone();
                                 let cache_req = cache_conn.clone();
-                                let root_req = root_conn.clone();
+                                let backend_req = backend_conn.clone();
                                 async move {
                                     Ok::<_, std::convert::Infallible>(
-                                        d_req.handle_request(req, port, &root_req, &cache_req).await,
+                                        d_req.handle_request(req, port, &backend_req, &cache_req).await,
                                     )
                                 }
                             });
@@ -387,11 +443,29 @@ impl DashboardServer {
         }
     }
 
+    async fn resolve_asset_backend(&self) -> Option<AssetBackend> {
+        if let Some(custom) = self.inner.lock().await.web_root_override.clone() {
+            return if custom.join("index.html").is_file() {
+                Some(AssetBackend::Disk(fs::canonicalize(&custom).unwrap_or(custom)))
+            } else {
+                None
+            };
+        }
+        if has_bundled_web() {
+            return Some(AssetBackend::Bundled);
+        }
+        let disk = resolve_web_root();
+        if disk.join("index.html").is_file() {
+            return Some(AssetBackend::Disk(fs::canonicalize(&disk).unwrap_or(disk)));
+        }
+        None
+    }
+
     async fn handle_request(
         &self,
         req: Request<Incoming>,
         port: u16,
-        root: &Path,
+        backend: &AssetBackend,
         file_cache: &Arc<RwLock<HashMap<String, Bytes>>>,
     ) -> Response<RespBody> {
         self.in_flight.fetch_add(1, Ordering::SeqCst);
@@ -405,7 +479,8 @@ impl DashboardServer {
             return self.proxy_api_request(req).await;
         }
 
-        serve_static(req.method(), path, port, root, file_cache).await
+        let origin = format!("http://127.0.0.1:{port}");
+        serve_static(req.method(), path, &origin, backend, file_cache).await
     }
 
     async fn proxy_api_request(&self, req: Request<Incoming>) -> Response<RespBody> {
@@ -805,7 +880,23 @@ pub fn resolve_static_file(root: &Path, pathname: &str) -> Option<PathBuf> {
     }
 }
 
-async fn read_asset(
+fn rewrite_origin_bytes(raw: &[u8], ext: &str, origin: &str) -> Bytes {
+    if !needs_origin_rewrite(ext) {
+        return Bytes::copy_from_slice(raw);
+    }
+    match std::str::from_utf8(raw) {
+        Ok(text) => {
+            if text.contains(ORIGIN_SENTINEL) {
+                Bytes::from(text.replace(ORIGIN_SENTINEL, origin).into_bytes())
+            } else {
+                Bytes::copy_from_slice(raw)
+            }
+        }
+        Err(_) => Bytes::copy_from_slice(raw),
+    }
+}
+
+async fn read_disk_asset(
     file_path: &Path,
     origin: &str,
     cache: &Arc<RwLock<HashMap<String, Bytes>>>,
@@ -816,7 +907,7 @@ async fn read_asset(
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
     let rewrite = needs_origin_rewrite(&ext);
-    let cache_key = format!("{}\0{origin}", file_path.display());
+    let cache_key = format!("disk:{}\0{origin}", file_path.display());
 
     if rewrite
         && let Some(hit) = cache.read().await.get(&cache_key)
@@ -829,44 +920,83 @@ async fn read_asset(
         return Ok(Bytes::from(raw));
     }
 
-    let bytes = match String::from_utf8(raw) {
-        Ok(text) => {
-            if text.contains(ORIGIN_SENTINEL) {
-                Bytes::from(text.replace(ORIGIN_SENTINEL, origin).into_bytes())
-            } else {
-                Bytes::from(text.into_bytes())
-            }
-        }
-        Err(err) => Bytes::from(err.into_bytes()),
-    };
-
+    let bytes = rewrite_origin_bytes(&raw, &ext, origin);
     cache.write().await.insert(cache_key, bytes.clone());
     Ok(bytes)
+}
+
+async fn read_bundled_asset(
+    rel_path: &str,
+    origin: &str,
+    cache: &Arc<RwLock<HashMap<String, Bytes>>>,
+) -> Option<Bytes> {
+    let ext = Path::new(rel_path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let rewrite = needs_origin_rewrite(&ext);
+    let cache_key = format!("bundled:{rel_path}\0{origin}");
+
+    if rewrite
+        && let Some(hit) = cache.read().await.get(&cache_key)
+    {
+        return Some(hit.clone());
+    }
+
+    let raw = lookup_bundled_raw(rel_path)?;
+    if !rewrite {
+        return Some(Bytes::from_static(raw));
+    }
+
+    let bytes = rewrite_origin_bytes(raw, &ext, origin);
+    cache.write().await.insert(cache_key, bytes.clone());
+    Some(bytes)
 }
 
 async fn serve_static(
     method: &Method,
     pathname: &str,
-    port: u16,
-    root: &Path,
+    origin: &str,
+    backend: &AssetBackend,
     file_cache: &Arc<RwLock<HashMap<String, Bytes>>>,
 ) -> Response<RespBody> {
     if method != Method::GET && method != Method::HEAD {
         return text_response(StatusCode::METHOD_NOT_ALLOWED, "Method Not Allowed");
     }
 
-    let Some(file_path) = resolve_static_file(root, pathname) else {
-        return text_response(StatusCode::NOT_FOUND, "Not Found");
-    };
-
-    let origin = format!("http://127.0.0.1:{port}");
-    match read_asset(&file_path, &origin, file_cache).await {
-        Ok(body) => {
+    let (ext, body_res) = match backend {
+        AssetBackend::Bundled => {
+            let Some(rel_path) = resolve_bundled_path(pathname) else {
+                return text_response(StatusCode::NOT_FOUND, "Not Found");
+            };
+            let ext = Path::new(rel_path)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            let body = match read_bundled_asset(rel_path, origin, file_cache).await {
+                Some(b) => Ok(b),
+                None => return text_response(StatusCode::NOT_FOUND, "Not Found"),
+            };
+            (ext, body)
+        }
+        AssetBackend::Disk(root) => {
+            let Some(file_path) = resolve_static_file(root, pathname) else {
+                return text_response(StatusCode::NOT_FOUND, "Not Found");
+            };
             let ext = file_path
                 .extension()
                 .and_then(|e| e.to_str())
                 .map(|s| s.to_ascii_lowercase())
                 .unwrap_or_default();
+            let body = read_disk_asset(&file_path, origin, file_cache).await;
+            (ext, body)
+        }
+    };
+
+    match body_res {
+        Ok(body) => {
             let content_type = mime_for_ext(&ext);
             let cache_control = if pathname.starts_with("/_next/static/") {
                 "public, max-age=31536000, immutable"
@@ -969,5 +1099,16 @@ mod tests {
         });
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn bundled_web_assets_resolve_and_reject_traversal() {
+        assert!(
+            has_bundled_web(),
+            "expected build/web to be embedded at compile time"
+        );
+        assert_eq!(resolve_bundled_path("/"), Some("index.html"));
+        assert_eq!(resolve_bundled_path("/graph/"), Some("graph/index.html"));
+        assert_eq!(resolve_bundled_path("/../Cargo.toml"), None);
     }
 }
