@@ -1,5 +1,7 @@
 node_modules/
 .DS_Store
+build/
+.web-build/
 dist/
 out/
 *.log
