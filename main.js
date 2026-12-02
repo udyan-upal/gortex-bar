@@ -118,7 +118,7 @@ app.whenReady().then(() => {
         }
         quitting = true;
         process.env.GX_QUITTING = '1';
-        app.quit();
+        app.exit(0);
       }, 800);
     });
   }

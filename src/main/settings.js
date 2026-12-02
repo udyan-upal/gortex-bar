@@ -5,7 +5,6 @@ const path = require('node:path');
 const { app } = require('electron');
 
 const DEFAULTS = {
-  menuBarMetric: 'week', // off | status | today | week
   refreshMs: 5000,
   costModel: 'claude-opus-5',
   warnStale: true,
@@ -28,9 +27,6 @@ function read() {
     stored = {};
   }
   cache = { ...DEFAULTS, ...stored };
-  if (!['off', 'status', 'today', 'week'].includes(cache.menuBarMetric)) {
-    cache.menuBarMetric = DEFAULTS.menuBarMetric;
-  }
   if (![5000, 15000, 60000].includes(cache.refreshMs)) cache.refreshMs = DEFAULTS.refreshMs;
   return cache;
 }

@@ -7,7 +7,6 @@ const actions = require('./gortex/actions');
 
 const REPO_ACTIONS = new Set(['reindex', 'untrack']);
 const DAEMON_ACTIONS = new Set(['start', 'stop', 'restart']);
-const METRICS = new Set(['off', 'status', 'today', 'week']);
 
 function register({ snapshot, refresh, afterChange }) {
   ipcMain.handle('gx:bootstrap', () => ({
@@ -59,9 +58,6 @@ function register({ snapshot, refresh, afterChange }) {
     if (!patch || typeof patch !== 'object') return settings.read();
 
     const clean = {};
-    if (typeof patch.menuBarMetric === 'string' && METRICS.has(patch.menuBarMetric)) {
-      clean.menuBarMetric = patch.menuBarMetric;
-    }
     if ([5000, 15000, 60000].includes(patch.refreshMs)) clean.refreshMs = patch.refreshMs;
     if (typeof patch.costModel === 'string' && /^[a-z0-9.-]+$/i.test(patch.costModel)) clean.costModel = patch.costModel;
     if (typeof patch.warnStale === 'boolean') clean.warnStale = patch.warnStale;

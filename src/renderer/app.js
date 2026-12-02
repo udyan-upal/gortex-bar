@@ -149,7 +149,6 @@
       state.repoPath = null;
       await runAction(() => window.gortex.repo("untrack", target));
     },
-    metric: (data) => setSettings({ menuBarMetric: data.value }),
     "launch-login": () => setSettings({ launchAtLogin: !state.settings.launchAtLogin }),
     "warn-stale": () => setSettings({ warnStale: !(state.settings.warnStale !== false) }),
     "daemon-login": async () => {

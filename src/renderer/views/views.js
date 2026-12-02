@@ -235,9 +235,6 @@
     const models = Object.keys(price).sort((a, b) => price[b] - price[a]);
     if (s.costModel && !models.includes(s.costModel)) models.unshift(s.costModel);
 
-    const metric = (value, label) =>
-      `<button class="${s.menuBarMetric === value ? "on" : ""}" data-act="metric" data-value="${value}">${label}</button>`;
-
     return `
       ${head(
         state,
@@ -247,14 +244,6 @@
         </div>`,
       )}
       <div class="setlist">
-        <div class="set">
-          <div><div class="k">Menu bar title</div><div class="hint">Tokens saved, compact</div></div>
-          <div class="ctl">
-            <div class="seg mini">
-              ${metric("off", "Off")}${metric("status", "Status")}${metric("today", "Today")}${metric("week", "7d")}
-            </div>
-          </div>
-        </div>
         <div class="set">
           <div><div class="k">Refresh</div><div class="hint">Also refreshes on every open</div></div>
           <div class="ctl">

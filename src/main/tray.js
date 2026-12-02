@@ -2,10 +2,8 @@
 
 const path = require('node:path');
 const { Tray, Menu, nativeImage, app } = require('electron');
-const settings = require('./settings');
 
 let tray = null;
-let lastTitle = null;
 
 function compact(n) {
   if (!n) return '0';
@@ -13,15 +11,6 @@ function compact(n) {
   if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
   if (n < 10_000_000) return `${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`;
   return `${Math.round(n / 1_000_000)}M`;
-}
-
-function titleFor(snapshot, prefs) {
-  if (!prefs || prefs.menuBarMetric === 'off' || prefs.menuBarMetric === 'status') return '';
-  const savings = snapshot && snapshot.savings;
-  if (!savings) return '';
-  const bucket = prefs.menuBarMetric === 'today' ? savings.buckets.today : savings.buckets.week;
-  if (!bucket || !bucket.saved) return '';
-  return compact(bucket.saved);
 }
 
 function tooltipFor(snapshot) {
@@ -32,14 +21,9 @@ function tooltipFor(snapshot) {
   return parts.join('\n');
 }
 
+/** Icon only — the menu bar carries no text. */
 function update(snapshot) {
   if (!tray || tray.isDestroyed()) return;
-  const prefs = settings.read();
-  const title = titleFor(snapshot, prefs);
-  if (title !== lastTitle) {
-    tray.setTitle(title ? ` ${title}` : '');
-    lastTitle = title;
-  }
   tray.setToolTip(tooltipFor(snapshot));
 }
 

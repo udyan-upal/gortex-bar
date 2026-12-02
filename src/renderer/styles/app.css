@@ -598,24 +598,6 @@ body {
   flex: none;
 }
 
-.seg.mini {
-  margin: 0;
-  padding: 1px;
-  grid-template-columns: repeat(4, auto);
-  width: auto;
-}
-
-.seg.mini button {
-  height: 20px;
-  padding: 0 7px;
-  font-size: 10px;
-}
-
-.seg.mini button.on {
-  background: var(--text-1);
-  color: var(--bg);
-}
-
 select.select {
   font-family: inherit;
   font-size: 10.5px;

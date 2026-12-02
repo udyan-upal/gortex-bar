@@ -2,7 +2,7 @@
 
 A macOS menu bar app for [gortex](https://gortex.dev/docs) — live index status, token savings per repository, and daemon control, without a terminal.
 
-Template icon plus a live number in the menu bar. Click it and the popover opens **and refreshes immediately**, every time.
+Just the gortex mark in the menu bar, no text. Click it and the popover opens **and refreshes immediately**, every time.
 
 ## Requirements
 
@@ -91,7 +91,6 @@ They are joined on repository path/prefix into one snapshot, cached to disk so t
 
 ## Settings
 
-- **Menu bar title** — off, status only, today's tokens, or 7-day tokens (default `1.01M`).
 - **Refresh interval** — 5 / 15 / 60 seconds (open-popover refresh is always immediate).
 - **Cost model** — any model gortex prices; the list comes from the payload.
 - **Start daemon at login** — `gortex daemon install-service`.
