@@ -36,3 +36,6 @@ tray-icon = "0.27.0"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSRunningApplication", "NSWindow", "NSScreen"] }
 objc2-foundation = { version = "0.3", features = ["NSGeometry", "NSString"] }
+
+[patch.crates-io]
+block = { path = "patches/block" }
