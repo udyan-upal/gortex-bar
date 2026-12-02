@@ -10,14 +10,28 @@
     range: "week",
     busy: false,
     pending: false,
+    openingDashboard: false,
+    dashboardRunning: false,
     confirmUntrack: null,
     serviceInstalled: false,
     binaryPath: "",
   };
 
   let toastTimer = null;
+  let deferredRender = false;
 
-  function render() {
+  function isInteractingWithSelect() {
+    const active = document.activeElement;
+    return Boolean(active && active.tagName === "SELECT" && viewEl.contains(active));
+  }
+
+  function render(opts) {
+    const force = Boolean(opts && opts.force);
+    if (!force && isInteractingWithSelect()) {
+      deferredRender = true;
+      return;
+    }
+    deferredRender = false;
     const views = window.GX.views;
     const html =
       state.view === "repo"
@@ -92,9 +106,41 @@
     }
   }
 
+  async function openDashboard() {
+    if (state.openingDashboard) return;
+    state.openingDashboard = true;
+    render();
+    try {
+      const result = await window.gortex.openDashboard();
+      if (result && result.url) state.dashboardRunning = true;
+      if (result && result.snapshot) applySnapshot(result.snapshot);
+      if (result && result.message) {
+        toast(result.message, result.detail || "", !result.ok);
+      }
+    } catch (err) {
+      toast("Could not open dashboard.", String(err && err.message), true);
+    } finally {
+      state.openingDashboard = false;
+      render();
+    }
+  }
+
+  async function stopDashboard() {
+    try {
+      const result = await window.gortex.stopDashboard();
+      state.dashboardRunning = Boolean(result && result.running);
+      render();
+      if (result && result.message) {
+        toast(result.message, result.detail || "", !result.ok);
+      }
+    } catch (err) {
+      toast("Could not stop dashboard.", String(err && err.message), true);
+    }
+  }
+
   async function openSettings() {
     state.view = "settings";
-    render();
+    render({ force: true });
     try {
       state.serviceInstalled = await window.gortex.serviceStatus();
       render();
@@ -106,7 +152,7 @@
   async function setSettings(patch) {
     const next = await window.gortex.setSettings(patch);
     state.settings = { ...state.settings, ...next };
-    render();
+    render({ force: true });
   }
 
   const handlers = {
@@ -128,6 +174,8 @@
       render();
     },
     settings: () => openSettings(),
+    dashboard: () => openDashboard(),
+    "stop-dashboard": () => stopDashboard(),
     quit: () => window.gortex.quit(),
     docs: () => window.gortex.openDocs(),
     sync: () => runAction(() => window.gortex.sync()),
@@ -179,6 +227,15 @@
     if (!el) return;
     if (el.dataset.act === "interval") setSettings({ refreshMs: Number(el.value) });
     if (el.dataset.act === "model") setSettings({ costModel: el.value });
+    if (el.dataset.act === "dashboard-idle") setSettings({ dashboardIdleMs: Number(el.value) });
+  });
+
+  document.addEventListener("focusout", (event) => {
+    if (deferredRender && event.target && event.target.tagName === "SELECT") {
+      setTimeout(() => {
+        if (deferredRender && !isInteractingWithSelect()) render({ force: true });
+      }, 0);
+    }
   });
 
   window.gortex.onEvent((event) => {
@@ -194,6 +251,11 @@
     }
     if (event.type === "toast") {
       toast(event.message, event.detail || "", !event.ok);
+      return;
+    }
+    if (event.type === "dashboard") {
+      state.dashboardRunning = Boolean(event.running);
+      render();
       return;
     }
     if (event.type === "navigate") {
@@ -212,6 +274,7 @@
       const data = await window.gortex.bootstrap();
       state.snapshot = data.snapshot;
       state.settings = data.settings || {};
+      state.dashboardRunning = Boolean(data.dashboardRunning);
       if (data.snapshot && data.snapshot.settings) {
         state.settings = { ...state.settings, ...data.snapshot.settings };
       }
