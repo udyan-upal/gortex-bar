@@ -6,7 +6,54 @@
  */
 
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const cli = require('./cli');
+
+const DEFAULT_DAEMON_HOST = '127.0.0.1';
+const DEFAULT_DAEMON_PORT = 4747;
+
+function parseHttpAddr(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  const cleaned = trimmed.replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+  const idx = cleaned.lastIndexOf(':');
+  if (idx === -1) return null;
+  const hostPart = cleaned.slice(0, idx).replace(/^\[|\]$/g, '');
+  const port = Number(cleaned.slice(idx + 1));
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return null;
+  const connectHost = !hostPart || hostPart === '0.0.0.0' || hostPart === '::'
+    ? DEFAULT_DAEMON_HOST
+    : hostPart;
+  const bindHost = hostPart || DEFAULT_DAEMON_HOST;
+  return { host: connectHost, port, addr: `${bindHost}:${port}` };
+}
+
+function readConfiguredHttpAddr() {
+  if (process.env.GORTEX_DAEMON_HTTP_ADDR) {
+    const parsed = parseHttpAddr(process.env.GORTEX_DAEMON_HTTP_ADDR);
+    if (parsed) return parsed;
+  }
+  try {
+    const cfgPath = path.join(os.homedir(), '.gortex', 'config.yaml');
+    const text = fs.readFileSync(cfgPath, 'utf8');
+    const daemonBlock = text.match(/^daemon\s*:\s*\n((?:[ \t]+.*\n?)*)/m);
+    if (daemonBlock) {
+      const m = daemonBlock[1].match(/^\s+http_addr\s*:\s*["']?([^"'\s#]+)["']?/m);
+      if (m) {
+        const parsed = parseHttpAddr(m[1]);
+        if (parsed) return parsed;
+      }
+    }
+  } catch {
+    /* config file absent or unreadable */
+  }
+  return {
+    host: DEFAULT_DAEMON_HOST,
+    port: DEFAULT_DAEMON_PORT,
+    addr: `${DEFAULT_DAEMON_HOST}:${DEFAULT_DAEMON_PORT}`,
+  };
+}
 
 const ok = (message, detail) => ({ ok: true, message, detail });
 const fail = (message, detail) => ({ ok: false, message, detail });
@@ -29,11 +76,13 @@ async function pollUntilUp({ tries = 40, every = 500 } = {}) {
 }
 
 async function daemon(action) {
+  const httpAddr = readConfiguredHttpAddr().addr;
+
   if (action === 'start') {
     const before = await cli.run(['daemon', 'status', '--format', 'json'], { timeout: 4000 });
     if (before.ok) return ok('Daemon is already running.');
 
-    const res = await cli.run(['daemon', 'start', '--detach'], { json: false, timeout: 30000 });
+    const res = await cli.run(['daemon', 'start', '--detach', '--http-addr', httpAddr], { json: false, timeout: 30000 });
     if (!res.ok) return fail('Could not start the daemon.', res.error?.message || firstLine(res.stderr));
 
     const up = await pollUntilUp();
@@ -49,7 +98,8 @@ async function daemon(action) {
   }
 
   if (action === 'restart') {
-    const res = await cli.run(['daemon', 'restart'], { json: false, timeout: 45000 });
+    await cli.run(['daemon', 'stop'], { json: false, timeout: 20000 });
+    const res = await cli.run(['daemon', 'start', '--detach', '--http-addr', httpAddr], { json: false, timeout: 30000 });
     if (!res.ok) return fail('Could not restart the daemon.', res.error?.message || firstLine(res.stderr));
     const up = await pollUntilUp();
     return up ? ok('Daemon restarted.') : fail('Daemon did not come back up.', 'Check gortex daemon logs.');
@@ -138,4 +188,13 @@ async function serviceStatus() {
   return !/not installed/i.test(res.stdout || '');
 }
 
-module.exports = { daemon, sync, repo, setDaemonLoginItem, serviceStatus, trackedCwd, pollUntilUp };
+module.exports = {
+  daemon,
+  sync,
+  repo,
+  setDaemonLoginItem,
+  serviceStatus,
+  trackedCwd,
+  pollUntilUp,
+  readConfiguredHttpAddr,
+};
