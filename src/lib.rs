@@ -6,3 +6,4 @@ pub mod scheduler;
 pub mod settings;
 pub mod state;
 pub mod tray;
+pub mod ui;
