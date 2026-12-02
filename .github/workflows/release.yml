@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -29,7 +29,7 @@ jobs:
       TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Checkout (with web/ submodule)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
           submodules: recursive
@@ -55,7 +55,7 @@ jobs:
           key: release
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -77,6 +77,9 @@ jobs:
           test -f "$APP/Contents/Resources/build/web/index.html" || {
             echo "::error::Web dashboard missing from app bundle"; exit 1; }
           lipo -info "$APP/Contents/MacOS/gortex-bar"
+          lipo -verify_arch arm64 "$APP/Contents/MacOS/gortex-bar" && \
+          lipo -verify_arch x86_64 "$APP/Contents/MacOS/gortex-bar" || {
+            echo "::error::Binary is not universal (arm64 + x86_64)"; exit 1; }
           codesign --verify --deep --strict --verbose=2 "$APP"
 
       - name: Package zip and dmg
@@ -95,12 +98,13 @@ jobs:
           cd release && shasum -a 256 * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.TAG }}
           name: gortex-bar ${{ env.VERSION }}
           generate_release_notes: true
           files: release/*
+          fail_on_unmatched_files: true
           body: |
             ## Install
 

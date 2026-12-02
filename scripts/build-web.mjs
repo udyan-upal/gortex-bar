@@ -77,6 +77,9 @@ try {
       '  output: "export",',
       '  images: { unoptimized: true },',
       '  trailingSlash: true,',
+      // node_modules is a symlink into web/, outside the staged project dir;
+      // widen Turbopack's root so the symlink stays inside it.
+      `  turbopack: { root: ${JSON.stringify(root)} },`,
       '};',
       '',
       'export default nextConfig;',
