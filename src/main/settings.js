@@ -4,12 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app } = require('electron');
 
+const DASHBOARD_IDLE_OPTIONS = [60_000, 300_000, 900_000, 1_800_000, 0];
+
 const DEFAULTS = {
   refreshMs: 5000,
   costModel: 'claude-opus-5',
   warnStale: true,
   launchAtLogin: false,
   binaryPath: '',
+  dashboardIdleMs: 300_000,
 };
 
 let cache = null;
@@ -28,6 +31,7 @@ function read() {
   }
   cache = { ...DEFAULTS, ...stored };
   if (![5000, 15000, 60000].includes(cache.refreshMs)) cache.refreshMs = DEFAULTS.refreshMs;
+  if (!DASHBOARD_IDLE_OPTIONS.includes(cache.dashboardIdleMs)) cache.dashboardIdleMs = DEFAULTS.dashboardIdleMs;
   return cache;
 }
 
@@ -53,4 +57,4 @@ function applyLaunchAtLogin(enabled) {
   }
 }
 
-module.exports = { read, write, applyLaunchAtLogin, DEFAULTS, file };
+module.exports = { read, write, applyLaunchAtLogin, DEFAULTS, DASHBOARD_IDLE_OPTIONS, file };

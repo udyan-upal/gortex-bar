@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('gortex', {
   setSettings: (patch) => ipcRenderer.invoke('gx:settings:set', patch),
   setDaemonLoginItem: (enabled) => ipcRenderer.invoke('gx:daemon-login-item', enabled),
   openDocs: () => ipcRenderer.invoke('gx:open-docs'),
+  openDashboard: () => ipcRenderer.invoke('gx:open-dashboard'),
+  stopDashboard: () => ipcRenderer.invoke('gx:stop-dashboard'),
   binaryPath: () => ipcRenderer.invoke('gx:bin-path'),
   serviceStatus: () => ipcRenderer.invoke('gx:service-status'),
   quit: () => ipcRenderer.send('gx:quit'),
