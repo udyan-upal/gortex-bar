@@ -22,10 +22,17 @@ Design reference: [`design/menubar-preview.html`](design/menubar-preview.html) �
 ## Install
 
 ```bash
-git clone https://github.com/udyan-upal/gortex-bar.git
+git clone --recurse-submodules https://github.com/udyan-upal/gortex-bar.git
 cd gortex-bar
 pnpm install
+pnpm build:web
 pnpm start
+```
+
+If you already cloned without `--recurse-submodules`, fetch the `web/` dashboard submodule first:
+
+```bash
+git submodule update --init --recursive
 ```
 
 The first run downloads the Electron binary (~100 MB) into `node_modules`.
@@ -42,7 +49,8 @@ pnpm install:app    # copies dist/mac-*/gortex-bar.app to /Applications
 
 | Command | Result |
 | --- | --- |
-| `pnpm build` | `dist/mac-arm64/gortex-bar.app`, a `.dmg` and a `.zip` |
+| `pnpm build:web` | builds the `web/` submodule into static files in `build/web/` |
+| `pnpm build` | builds `web/` + `dist/mac-arm64/gortex-bar.app`, a `.dmg` and a `.zip` |
 | `pnpm build:universal` | one `.app` for both Apple silicon and Intel |
 | `pnpm install:app` | quits a running copy, then `ditto`s the bundle into `/Applications` |
 | `pnpm install:app -- --open` | same, then launches it |
@@ -61,7 +69,8 @@ Look at the menu bar, next to the clock — there is no dock icon and no normal 
 | --- | --- |
 | Click the menu bar icon | Opens the popover **and forces a refresh** |
 | Click it again (or click elsewhere) | Closes the popover |
-| Right-click it | Menu: Show, Refresh now, Sync, Start/Stop daemon, Settings, Docs, Quit |
+| Right-click it | Menu: Show, Open Dashboard, Refresh now, Sync, Start/Stop daemon, Settings, Docs, Quit |
+| `Dashboard` in the header | Starts the local web dashboard server on demand (and daemon HTTP API if needed), opens it in your browser, and stops automatically after 5 minutes idle |
 | Click a repository row | Detail view: freshness, graph size, calls, savings, Reindex / Reveal / Untrack |
 | `⟳` in the header | Manual refresh |
 | `⤨` in the footer | Sync: reconcile checkouts → reload roster → refresh |
@@ -85,6 +94,7 @@ main.js                     bootstrap: window, tray, scheduler, IPC
 src/main/
   window.js                 popover window, positioning, blur-to-hide, toggle
   tray.js                   icon and context menu
+  dashboard.js              built-in HTTP server + /v1/* daemon proxy for web/
   ipc.js                    validated IPC surface
   preload.js                contextBridge → window.gortex
   scheduler.js              polling, single-flight refresh, trailing refresh
@@ -106,7 +116,9 @@ assets/
   icon.icns                 app icon, built from assets/icon.png
   fonts/InterVariable.woff2 Inter, bundled (OFL — see fonts/OFL.txt)
 scripts/
+  build-web.mjs             static-exports web/ submodule into build/web/
   install-app.mjs           copies the built bundle into /Applications
+web/                        git submodule → gortexhq/web (Next.js dashboard)
 docs/                       README screenshots
 ```
 
@@ -136,6 +148,7 @@ They are joined on repository path/prefix into one snapshot, cached to disk so t
 
 - **Refresh interval** — 5 / 15 / 60 seconds (open-popover refresh is always immediate).
 - **Cost model** — any model gortex prices; the list comes from the payload.
+- **Dashboard idle stop** — 1 / 5 / 15 / 30 minutes, or Never (defaults to 5 minutes).
 - **Start daemon at login** — `gortex daemon install-service`.
 - **Start menu bar at login** — macOS login item for this app.
 - **Warn when a repo is stale** — amber dot in the list.
