@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>gortex · menu bar — design preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap" rel="stylesheet" />
+<style>
+  /* ── page ─────────────────────────────────────────────────────────── */
+  :root {
+    --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    --page: #0a0b0d;
+    --card: #121417;
+    --card-line: rgba(255, 255, 255, 0.07);
+    --muted: rgba(255, 255, 255, 0.44);
+    --accent: #32d74b;
+    --warn: #ff9f0a;
+    --danger: #ff453a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 15% -10%, rgba(50, 215, 75, 0.06), transparent 60%),
+      radial-gradient(900px 500px at 90% 0%, rgba(120, 140, 255, 0.05), transparent 60%),
+      var(--page);
+    color: #fff;
+    font-family: var(--font);
+    font-feature-settings: "cv05", "cv11", "tnum";
+    -webkit-font-smoothing: antialiased;
+    padding: 56px 40px 80px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+
+  .eyebrow {
+    font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.4); margin-bottom: 14px;
+  }
+  h1 {
+    font-size: 30px; font-weight: 600; letter-spacing: -0.022em; line-height: 1.15;
+  }
+  .lede {
+    margin-top: 10px; font-size: 13.5px; line-height: 1.6;
+    color: rgba(255, 255, 255, 0.52); max-width: 640px;
+  }
+  .meta {
+    margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px;
+    font-size: 11px; color: rgba(255, 255, 255, 0.4);
+  }
+  .meta span {
+    border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 99px;
+    padding: 5px 10px; background: rgba(255, 255, 255, 0.025);
+  }
+
+  .legend {
+    margin-top: 34px; padding: 16px 18px; border: 1px solid var(--card-line);
+    border-radius: 12px; background: var(--card);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 26px;
+  }
+  .legend-label {
+    font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.32); width: 100%;
+  }
+  .tray-var { display: flex; align-items: center; gap: 8px; }
+  .tray-var .chip {
+    display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px;
+    border-radius: 5px; background: rgba(255, 255, 255, 0.06);
+    border: 0.5px solid rgba(255, 255, 255, 0.12);
+    font-size: 11.5px; font-weight: 500; color: rgba(255, 255, 255, 0.9);
+    font-variant-numeric: tabular-nums;
+  }
+  .tray-var .note { font-size: 10.5px; color: rgba(255, 255, 255, 0.35); }
+
+  .dots { display: flex; gap: 16px; align-items: center; }
+  .dot {
+    width: 6px; height: 6px; border-radius: 50%; display: inline-block;
+    background: var(--accent);
+  }
+  .dot.warn { background: var(--warn); }
+  .dot.off { background: rgba(255, 255, 255, 0.3); }
+  .dot-label { font-size: 10.5px; color: rgba(255, 255, 255, 0.4); display: flex; align-items: center; gap: 6px; }
+
+  /* ── scene frame ──────────────────────────────────────────────────── */
+  .grid {
+    margin-top: 34px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(392px, 1fr));
+    gap: 30px;
+  }
+  .scene { display: flex; flex-direction: column; gap: 12px; }
+  .screen {
+    position: relative; height: 566px; border-radius: 14px; overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background: linear-gradient(160deg, #1c1f24 0%, #14171b 55%, #101215 100%);
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    isolation: isolate;
+  }
+  .screen.light {
+    background: linear-gradient(160deg, #dfe4ea 0%, #ccd3db 55%, #c2cad4 100%);
+    border-color: rgba(0, 0, 0, 0.08);
+  }
+
+  /* menu bar */
+  .menubar {
+    position: relative; z-index: 3; height: 26px; display: flex; align-items: center;
+    padding: 0 14px; gap: 15px; white-space: nowrap; overflow: hidden;
+    background: rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border-bottom: 0.5px solid rgba(255, 255, 255, 0.06);
+    font-size: 11.5px; color: rgba(255, 255, 255, 0.86);
+  }
+  .light .menubar {
+    background: rgba(255, 255, 255, 0.55);
+    border-bottom: 0.5px solid rgba(0, 0, 0, 0.06);
+    color: rgba(0, 0, 0, 0.75);
+  }
+  .menubar .app { font-weight: 600; }
+  .menubar .menu { color: rgba(255, 255, 255, 0.62); }
+  .light .menubar .menu { color: rgba(0, 0, 0, 0.55); }
+  .menubar .right { margin-left: auto; display: flex; align-items: center; gap: 13px; flex: none; white-space: nowrap; }
+  .tray-item {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .menubar svg { display: block; }
+  .sys { display: flex; align-items: center; gap: 10px; opacity: 0.75; }
+
+  /* ── the popover ──────────────────────────────────────────────────── */
+  .popover {
+    position: absolute; top: 34px; right: 46px; z-index: 2;
+    width: 340px; height: 480px; border-radius: 12px;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: rgba(30, 31, 34, 0.78);
+    backdrop-filter: blur(30px) saturate(180%);
+    -webkit-backdrop-filter: blur(30px) saturate(180%);
+    border: 0.5px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+    color: rgba(255, 255, 255, 0.92);
+  }
+  .light .popover {
+    background: rgba(250, 250, 252, 0.86);
+    border: 0.5px solid rgba(0, 0, 0, 0.09);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.1);
+    color: rgba(0, 0, 0, 0.88);
+  }
+
+  /* header */
+  .head {
+    display: flex; align-items: center; gap: 7px;
+    padding: 12px 12px 8px 14px; flex: none;
+  }
+  .brand {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em;
+  }
+  .brand svg { color: rgba(255, 255, 255, 0.85); }
+  .light .brand svg { color: rgba(0, 0, 0, 0.78); }
+  .ver { font-size: 10.5px; color: rgba(255, 255, 255, 0.34); margin-left: auto; font-variant-numeric: tabular-nums; }
+  .light .ver { color: rgba(0, 0, 0, 0.32); }
+  .iconbtn {
+    width: 24px; height: 24px; border-radius: 6px; border: none; background: transparent;
+    display: inline-grid; place-items: center; cursor: pointer;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .iconbtn:hover { background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.9); }
+  .light .iconbtn { color: rgba(0, 0, 0, 0.45); }
+  .light .iconbtn:hover { background: rgba(0, 0, 0, 0.06); color: rgba(0, 0, 0, 0.78); }
+
+  /* progress line */
+  .progress { height: 1px; flex: none; position: relative; overflow: hidden; }
+  .progress::after {
+    content: ""; position: absolute; inset: 0; width: 40%;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: sweep 1.4s ease-in-out infinite;
+  }
+  @keyframes sweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(280%); } }
+
+  /* hero */
+  .hero { padding: 6px 14px 12px; flex: none; }
+  .kicker {
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.38); font-weight: 500;
+  }
+  .light .kicker { color: rgba(0, 0, 0, 0.4); }
+  .big {
+    margin-top: 5px; font-size: 31px; font-weight: 600; letter-spacing: -0.028em;
+    font-variant-numeric: tabular-nums; line-height: 1.05;
+  }
+  .sub { margin-top: 6px; font-size: 11px; color: rgba(255, 255, 255, 0.5); font-variant-numeric: tabular-nums; }
+  .light .sub { color: rgba(0, 0, 0, 0.5); }
+  .sub b { font-weight: 500; color: rgba(255, 255, 255, 0.72); }
+  .light .sub b { color: rgba(0, 0, 0, 0.68); }
+
+  /* segmented */
+  .seg {
+    margin: 10px 14px 12px; padding: 2px; display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 2px; border-radius: 7px; background: rgba(255, 255, 255, 0.06);
+    border: 0.5px solid rgba(255, 255, 255, 0.06); flex: none;
+  }
+  .light .seg { background: rgba(0, 0, 0, 0.045); border-color: rgba(0, 0, 0, 0.05); }
+  .seg button {
+    appearance: none; border: none; background: transparent; border-radius: 5px;
+    height: 22px; font-family: inherit; font-size: 10.5px; font-weight: 500;
+    color: rgba(255, 255, 255, 0.48); cursor: pointer;
+  }
+  .light .seg button { color: rgba(0, 0, 0, 0.45); }
+  .seg button.on {
+    background: rgba(255, 255, 255, 0.13); color: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.25);
+  }
+  .light .seg button.on {
+    background: #fff; color: rgba(0, 0, 0, 0.82);
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.12);
+  }
+
+  /* list */
+  .list { flex: 1; overflow: hidden; padding: 0 6px; }
+  .listhead {
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: 2px 8px 6px;
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.34);
+  }
+  .light .listhead { color: rgba(0, 0, 0, 0.36); }
+  .listhead span:last-child { letter-spacing: 0; text-transform: none; font-size: 10.5px; }
+
+  .row {
+    display: grid; grid-template-columns: 7px 1fr auto; align-items: center;
+    gap: 9px; padding: 7px 8px; border-radius: 7px; cursor: pointer;
+    min-height: 44px;
+  }
+  .row:hover { background: rgba(255, 255, 255, 0.055); }
+  .light .row:hover { background: rgba(0, 0, 0, 0.04); }
+  .row.dim { opacity: 0.55; }
+  .row .dot { margin-top: 0; }
+  .rname {
+    font-size: 12.5px; font-weight: 500; letter-spacing: -0.008em; line-height: 1.25;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .rmeta {
+    margin-top: 2px; font-size: 10.5px; color: rgba(255, 255, 255, 0.4);
+    font-variant-numeric: tabular-nums;
+  }
+  .light .rmeta { color: rgba(0, 0, 0, 0.42); }
+  .rval { text-align: right; min-width: 58px; }
+  .rnum {
+    font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .rnum.zero { color: rgba(255, 255, 255, 0.3); font-weight: 500; }
+  .light .rnum.zero { color: rgba(0, 0, 0, 0.3); }
+  .rbar {
+    margin-top: 5px; margin-left: auto; width: 54px; height: 3px; border-radius: 2px;
+    background: rgba(255, 255, 255, 0.09); overflow: hidden;
+  }
+  .light .rbar { background: rgba(0, 0, 0, 0.07); }
+  .rbar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+
+  /* footer */
+  .foot {
+    flex: none; border-top: 0.5px solid rgba(255, 255, 255, 0.08);
+    padding: 8px 10px 9px 14px; display: flex; align-items: center; gap: 6px;
+    font-size: 10.5px; color: rgba(255, 255, 255, 0.45);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .light .foot { border-top-color: rgba(0, 0, 0, 0.07); color: rgba(0, 0, 0, 0.45); }
+  .foot .acts { margin-left: auto; display: flex; gap: 2px; flex: none; }
+  .foot .sep { opacity: 0.35; }
+
+  /* banner */
+  .banner {
+    margin: 0 14px 10px; padding: 9px 10px; border-radius: 8px; flex: none;
+    background: rgba(255, 159, 10, 0.12);
+    border: 0.5px solid rgba(255, 159, 10, 0.28);
+    display: flex; gap: 8px; align-items: flex-start;
+  }
+  .banner .ico { color: var(--warn); margin-top: 1px; }
+  .banner .txt { font-size: 11px; line-height: 1.45; color: rgba(255, 255, 255, 0.75); }
+  .light .banner .txt { color: rgba(0, 0, 0, 0.68); }
+  .banner .txt b { font-weight: 600; color: #fff; }
+  .light .banner .txt b { color: #000; }
+  .banner .btnrow { display: flex; gap: 6px; margin-top: 7px; }
+
+  .btn {
+    appearance: none; font-family: inherit; font-size: 10.5px; font-weight: 500;
+    height: 22px; padding: 0 9px; border-radius: 5px; cursor: pointer;
+    border: 0.5px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.9);
+  }
+  .btn:hover { background: rgba(255, 255, 255, 0.14); }
+  .btn.primary { background: #fff; color: #111; border-color: transparent; font-weight: 600; }
+  .btn.primary:hover { background: #f0f0f0; }
+  .light .btn { background: rgba(0, 0, 0, 0.05); border-color: rgba(0, 0, 0, 0.1); color: rgba(0, 0, 0, 0.8); }
+  .light .btn:hover { background: rgba(0, 0, 0, 0.09); }
+  .light .btn.primary { background: #1c1c1e; color: #fff; border-color: transparent; }
+  .btn.danger { color: var(--danger); border-color: rgba(255, 69, 58, 0.28); background: rgba(255, 69, 58, 0.1); }
+
+  /* ── detail view ──────────────────────────────────────────────────── */
+  .backrow { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 6px; }
+  .backrow .iconbtn { width: 26px; height: 26px; }
+  .title { font-size: 13px; font-weight: 600; letter-spacing: -0.012em; }
+  .chip {
+    font-size: 9.5px; font-weight: 500; padding: 2px 6px; border-radius: 4px;
+    background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.5);
+    border: 0.5px solid rgba(255, 255, 255, 0.07); margin-left: auto;
+    white-space: nowrap; max-width: 130px; overflow: hidden; text-overflow: ellipsis;
+  }
+  .light .chip { background: rgba(0, 0, 0, 0.05); color: rgba(0, 0, 0, 0.45); border-color: rgba(0, 0, 0, 0.06); }
+
+  .dh { padding: 4px 14px 2px; flex: none; }
+  .dh .big { font-size: 25px; }
+  .dh .sub { margin-top: 5px; }
+
+  .stats { margin: 8px 14px 0; flex: 1; }
+  .stat {
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: 8px 0; border-bottom: 0.5px solid rgba(255, 255, 255, 0.07);
+    font-size: 11.5px;
+  }
+  .light .stat { border-bottom-color: rgba(0, 0, 0, 0.06); }
+  .stat .k { color: rgba(255, 255, 255, 0.45); font-size: 11px; }
+  .light .stat .k { color: rgba(0, 0, 0, 0.48); }
+  .stat .v { font-variant-numeric: tabular-nums; font-weight: 500; letter-spacing: -0.005em; }
+  .stat .v small { font-weight: 400; color: rgba(255, 255, 255, 0.4); font-size: 10.5px; margin-left: 4px; }
+  .light .stat .v small { color: rgba(0, 0, 0, 0.42); }
+
+  .actions { padding: 10px 14px 12px; display: flex; gap: 6px; flex: none; }
+  .actions .btn { flex: 1; height: 26px; }
+
+  /* ── settings view ────────────────────────────────────────────────── */
+  .setlist { padding: 2px 8px; flex: 1; overflow: hidden; }
+  .set {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 6px; border-bottom: 0.5px solid rgba(0, 0, 0, 0.06);
+    min-height: 40px;
+  }
+  .set:last-child { border-bottom: none; }
+  .set .k { font-size: 11.5px; color: rgba(0, 0, 0, 0.78); }
+  .set .hint { font-size: 10px; color: rgba(0, 0, 0, 0.38); margin-top: 2px; }
+  .set .ctl { flex: none; }
+
+  .seg.mini { margin: 0; padding: 1px; grid-template-columns: repeat(4, auto); width: auto; }
+  .seg.mini button { height: 20px; padding: 0 7px; font-size: 10px; }
+  .seg.mini button.on { background: #1c1c1e; color: #fff; }
+
+  .select {
+    font-family: inherit; font-size: 10.5px; height: 22px; padding: 0 6px;
+    border-radius: 5px; border: 0.5px solid rgba(0, 0, 0, 0.12);
+    background: #fff; color: rgba(0, 0, 0, 0.78); max-width: 140px;
+  }
+  .switch {
+    display: inline-block; width: 30px; height: 18px; border-radius: 99px;
+    background: rgba(0, 0, 0, 0.16); position: relative; flex: none;
+    transition: background 0.15s ease;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  }
+  .switch.on { background: #34c759; }
+  .switch.on::after { left: auto; right: 2px; }
+
+  .footnote { font-size: 10px; color: rgba(0, 0, 0, 0.34); padding: 6px 14px 12px; }
+
+  /* captions */
+  .cap { padding: 0 2px; }
+  .cap b { font-size: 12px; font-weight: 600; letter-spacing: -0.005em; }
+  .cap p { margin-top: 3px; font-size: 11.5px; line-height: 1.55; color: rgba(255, 255, 255, 0.4); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .progress::after { animation: none; }
+  }
+  @media (max-width: 520px) {
+    body { padding: 32px 16px 60px; }
+    .grid { grid-template-columns: 1fr; }
+    .screen { height: 566px; }
+    .popover { right: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow">gortex · menu bar utility</div>
+  <h1>Design preview — four states, real numbers</h1>
+  <p class="lede">
+    340 × 480 popover, vibrancy blur, Inter at 10.5–31 px, one accent. The data below is read from
+    <code>gortex savings --json</code> and <code>gortex daemon status</code> on this machine: 5 repos,
+    1,009,117 tokens saved over 7 days (78.8 %).
+  </p>
+  <div class="meta">
+    <span>Inter Variable · 400/500/600</span>
+    <span>tabular numerals</span>
+    <span>single accent #32D74B</span>
+    <span>dark + light automatic</span>
+    <span>menubar title 6 glyph max</span>
+  </div>
+
+  <div class="legend">
+    <div class="legend-label">Menu bar title variants</div>
+    <div class="tray-var">
+      <span class="chip">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+          <circle cx="4" cy="11.5" r="1.9"/><circle cx="12" cy="11.5" r="1.9"/><circle cx="8" cy="4" r="1.9"/>
+          <path d="M5.5 10 7.2 5.7M10.5 10 8.8 5.7M6 11.5h4" stroke-linecap="round"/>
+        </svg>
+        1.01M
+      </span>
+      <span class="note">7 days · default</span>
+    </div>
+    <div class="tray-var">
+      <span class="chip">184k</span>
+      <span class="note">today</span>
+    </div>
+    <div class="tray-var">
+      <span class="chip" style="gap:5px">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+          <circle cx="4" cy="11.5" r="1.9"/><circle cx="12" cy="11.5" r="1.9"/><circle cx="8" cy="4" r="1.9"/>
+          <path d="M5.5 10 7.2 5.7M10.5 10 8.8 5.7M6 11.5h4" stroke-linecap="round"/>
+        </svg>
+        <span class="dot" style="width:5px;height:5px"></span>
+      </span>
+      <span class="note">status only</span>
+    </div>
+    <div class="tray-var">
+      <span class="chip">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+          <circle cx="4" cy="11.5" r="1.9"/><circle cx="12" cy="11.5" r="1.9"/><circle cx="8" cy="4" r="1.9"/>
+          <path d="M5.5 10 7.2 5.7M10.5 10 8.8 5.7M6 11.5h4" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span class="note">off</span>
+    </div>
+    <div class="dots" style="margin-left:auto">
+      <span class="dot-label"><span class="dot"></span>fresh</span>
+      <span class="dot-label"><span class="dot warn"></span>stale</span>
+      <span class="dot-label"><span class="dot off"></span>not indexed</span>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- ══ 1 · overview, dark ═════════════════════════════════════════ -->
+    <div class="scene">
+      <div class="screen">
+        <div class="menubar">
+          <span class="app"></span>
+          <span class="menu">Finder</span><span class="menu">File</span><span class="menu">Edit</span><span class="menu">View</span>
+          <span class="right">
+            <span class="tray-item">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                <circle cx="4" cy="11.5" r="1.9"/><circle cx="12" cy="11.5" r="1.9"/><circle cx="8" cy="4" r="1.9"/>
+                <path d="M5.5 10 7.2 5.7M10.5 10 8.8 5.7M6 11.5h4" stroke-linecap="round"/>
+              </svg>
+              1.01M
+            </span>
+            <span class="sys">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 6.5A9 9 0 0 1 14 6.5M4.2 9A6 6 0 0 1 11.8 9"/><circle cx="8" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+              <svg width="17" height="10" viewBox="0 0 20 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="1" y="1.5" width="15" height="7" rx="2"/><rect x="3" y="3.5" width="10" height="3" rx="1" fill="currentColor" stroke="none"/><path d="M18 4v2" stroke-linecap="round"/></svg>
+            </span>
+            <span>Wed 2 Dec&nbsp;&nbsp;13:07</span>
+          </span>
+        </div>
+
+        <div class="popover">
+          <div class="head">
+            <span class="brand">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                <circle cx="4" cy="11.5" r="1.9"/><circle cx="12" cy="11.5" r="1.9"/><circle cx="8" cy="4" r="1.9"/>
+                <path d="M5.5 10 7.2 5.7M10.5 10 8.8 5.7M6 11.5h4" stroke-linecap="round"/>
+              </svg>
+              gortex
+            </span>
+            <span class="ver">v0.64.11</span>
+            <button class="iconbtn" aria-label="Refresh">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.9-4.2"/><path d="M13.5 2.2v3.2h-3.2"/></svg>
+            </button>
+          </div>
+
+          <div class="hero">
+            <div class="kicker">Tokens saved · 7 days</div>
+            <div class="big">1.01M</div>
+            <div class="sub"><b>78.8%</b> of source reads · <b>$5.05</b> avoided <span style="opacity:.6">@ Opus 5</span></div>
+          </div>
+
+          <div class="seg">
+            <button>Today</button>
+            <button class="on">7 days</button>
+            <button>All time</button>
+          </div>
+
+          <div class="list">
+            <div class="listhead"><span>By repository · all time</span><span>160 calls</span></div>
+
+            <div class="row">
+              <span class="dot"></span>
+              <div><div class="rname">scooby-Doo</div><div class="rmeta">2,191 files · 43.0k nodes · 111 calls</div></div>
+              <div class="rval"><div class="rnum">836k</div><div class="rbar"><i style="width:100%"></i></div></div>
+            </div>
+
+            <div class="row">
+              <span class="dot"></span>
+              <div><div class="rname">type-n-flow</div><div class="rmeta">139 files · 3.6k nodes · 48 calls</div></div>
+              <div class="rval"><div class="rnum">173k</div><div class="rbar"><i style="width:21%"></i></div></div>
+            </div>
+
+            <div class="row dim">
+              <span class="dot"></span>
+              <div><div class="rname">querydeck-motion-graphics</div><div class="rmeta">50 files · 1.4k nodes · no calls yet</div></div>
+              <div class="rval"><div class="rnum zero">—</div><div class="rbar"><i style="width:0"></i></div></div>
+            </div>
+
+            <div class="row dim">
+              <span class="dot"></span>
+              <div><div class="rname">upals-portfolio</div><div class="rmeta">37 files · 525 nodes · no calls yet</div></div>
+              <div class="rval"><div class="rnum zero">—</div><div class="rbar"><i style="width:0"></i></div></div>
+            </div>
+
+            <div class="row dim">
+              <span class="dot"></span>
+              <div><div class="rname">gortex-mac</div><div class="rmeta">10 files · 63 nodes · 1 call, no savings</div></div>
+              <div class="rval"><div class="rnum zero">0</div><div class="rbar"><i style="width:0"></i></div></div>
+            </div>
+          </div>
+
+          <div class="foot">
+            <span class="dot"></span>
+            daemon up <span class="sep">·</span> 1h 14m <span class="sep">·</span> 128 MB <span class="sep">·</span> 4 sess.
+            <span class="acts">
+              <button class="iconbtn" aria-label="Sync">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 8a5.5 5.5 0 0 1 9.4-3.9"/><path d="M13.5 8a5.5 5.5 0 0 1-9.4 3.9"/><path d="M12 1.8v2.6h-2.6M4 14.2v-2.6h2.6"/></svg>
+              </button>
+              <button class="iconbtn" aria-label="Settings">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/></svg>
+              </button>
+              <button class="iconbtn" aria-label="Quit">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 2v6"/><path d="M12.5 4.5a6 6 0 1 1-9 0"/></svg>
+              </button>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div class="cap">
+        <b>1 · Overview</b>
+        <p>Hero follows the segmented control. Repo bars rank relative to the top saver, so they read as a
+        sorted list rather than a percentage. Repos that gortex indexed but never served get a muted
+        “no calls yet” row — they still deserve to be visible.</p>
+      </div>
+    </div>
+
+    <!-- ══ 2 · repo detail, dark ══════════════════════════════════════ -->
+    <div class="scene">
+      <div class="screen">
+        <div class="menubar">
+          <span class="app"></span>
+          <span class="menu">Finder</span><span class="menu">File</span><span class="menu">Edit</span><span class="menu">View</span>
+          <span class="right">
+            <span class="tray-item">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                <circle cx="4" cy="11.5" r="1.9"/><circle cx="12" cy="11.5" r="1.9"/><circle cx="8" cy="4" r="1.9"/>
+                <path d="M5.5 10 7.2 5.7M10.5 10 8.8 5.7M6 11.5h4" stroke-linecap="round"/>
+              </svg>
+              1.01M
+            </span>
+            <span class="sys">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 6.5A9 9 0 0 1 14 6.5M4.2 9A6 6 0 0 1 11.8 9"/><circle cx="8" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+              <svg width="17" height="10" viewBox="0 0 20 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="1" y="1.5" width="15" height="7" rx="2"/><rect x="3" y="3.5" width="10" height="3" rx="1" fill="currentColor" stroke="none"/><path d="M18 4v2" stroke-linecap="round"/></svg>
+            </span>
+            <span>Wed 2 Dec&nbsp;&nbsp;13:07</span>
+          </span>
+        </div>
+
+        <div class="popover">
+          <div class="head">
+            <div class="backrow" style="flex:1">
+              <button class="iconbtn" aria-label="Back">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+              </button>
+              <span class="title">scooby-Doo</span>
+              <span class="chip">fix/issue-55-qa-pass</span>
+            </div>
+          </div>
+
+          <div class="dh">
+            <div class="kicker">Tokens saved · all time</div>
+            <div class="big">836k</div>
+            <div class="sub"><b>83.2%</b> of source reads · <b>$4.18</b> avoided <span style="opacity:.6">@ Opus 5</span></div>
+          </div>
+
+          <div class="stats">
+            <div class="stat"><span class="k">Indexed</span><span class="v">2h ago <small>· fresh</small></span></div>
+            <div class="stat"><span class="k">Files</span><span class="v">2,191</span></div>
+            <div class="stat"><span class="k">Symbols / edges</span><span class="v">43,006 <small>/ 137,283</small></span></div>
+            <div class="stat"><span class="k">Graph size</span><span class="v">27.3 MiB</span></div>
+            <div class="stat"><span class="k">Calls</span><span class="v">111 <small>of 160</small></span></div>
+            <div class="stat"><span class="k">Share of savings</span><span class="v">82.9% <small>of 1.01M</small></span></div>
+            <div class="stat"><span class="k">Workspace</span><span class="v">scooby-Doo</span></div>
+          </div>
+
+          <div class="actions">
+            <button class="btn">Reindex</button>
+            <button class="btn">Reveal</button>
+            <button class="btn danger">Untrack…</button>
+          </div>
+
+          <div class="foot">
+            <span class="dot"></span> ledger since 29 Nov
+            <span class="acts">
+              <button class="iconbtn" aria-label="Sync">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 8a5.5 5.5 0 0 1 9.4-3.9"/><path d="M13.5 8a5.5 5.5 0 0 1-9.4 3.9"/><path d="M12 1.8v2.6h-2.6M4 14.2v-2.6h2.6"/></svg>
+              </button>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div class="cap">
+        <b>2 · Repository detail</b>
+        <p>Only facts the ledger and graph actually expose at repo level: savings, calls, size, freshness,
+        branch, workspace. Per-tool and per-language splits are machine-global in
+        <code>savings --json</code>, so they stay out of this view until local history lands (phase 2).</p>
+      </div>
+    </div>
+
+    <!-- ══ 3 · daemon offline, light ══════════════════════════════════ -->
+    <div class="scene">
+      <div class="screen light">
+        <div class="menubar">
+          <span class="app"></span>
+          <span class="menu">Finder</span><span class="menu">File</span><span class="menu">Edit</span><span class="menu">View</span>
+          <span class="right">
+            <span class="tray-item" style="opacity:.75">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                <circle cx="4" cy="11.5" r="1.9"/><circle cx="12" cy="11.5" r="1.9"/><circle cx="8" cy="4" r="1.9"/>
+                <path d="M5.5 10 7.2 5.7M10.5 10 8.8 5.7M6 11.5h4" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="sys">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 6.5A9 9 0 0 1 14 6.5M4.2 9A6 6 0 0 1 11.8 9"/><circle cx="8" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+              <svg width="17" height="10" viewBox="0 0 20 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="1" y="1.5" width="15" height="7" rx="2"/><rect x="3" y="3.5" width="6" height="3" rx="1" fill="currentColor" stroke="none"/><path d="M18 4v2" stroke-linecap="round"/></svg>
+            </span>
+            <span>Wed 2 Dec&nbsp;&nbsp;13:07</span>
+          </span>
+        </div>
+
+        <div class="popover">
+          <div class="head">
+            <span class="brand">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                <circle cx="4" cy="11.5" r="1.9"/><circle cx="12" cy="11.5" r="1.9"/><circle cx="8" cy="4" r="1.9"/>
+                <path d="M5.5 10 7.2 5.7M10.5 10 8.8 5.7M6 11.5h4" stroke-linecap="round"/>
+              </svg>
+              gortex
+            </span>
+            <span class="ver">v0.64.11</span>
+            <button class="iconbtn" aria-label="Refresh">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13.5 8a5.5 5.5 0 1 1-1.9-4.2"/><path d="M13.5 2.2v3.2h-3.2"/></svg>
+            </button>
+          </div>
+
+          <div class="banner">
+            <span class="ico">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 5v4"/><circle cx="8" cy="11.4" r=".9" fill="currentColor" stroke="none"/><path d="M8 1.8 14.4 13H1.6z" stroke-linejoin="round"/></svg>
+            </span>
+            <div class="txt">
+              <b>Daemon is not running</b><br>
+              The graph isn’t being served. Savings history is still readable from disk.
+              <div class="btnrow">
+                <button class="btn primary">Start daemon</button>
+                <button class="btn">Install login item</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero" style="opacity:.6">
+            <div class="kicker">Tokens saved · 7 days</div>
+            <div class="big">1.01M</div>
+            <div class="sub">last seen 13:04 <span style="opacity:.7">· daemon offline</span></div>
+          </div>
+
+          <div class="list" style="opacity:.5">
+            <div class="listhead"><span>By repository · all time</span><span>cached</span></div>
+            <div class="row">
+              <span class="dot off"></span>
+              <div><div class="rname">scooby-Doo</div><div class="rmeta">43.0k nodes · 111 calls</div></div>
+              <div class="rval"><div class="rnum">836k</div></div>
+            </div>
+            <div class="row">
+              <span class="dot off"></span>
+              <div><div class="rname">type-n-flow</div><div class="rmeta">3.6k nodes · 48 calls</div></div>
+              <div class="rval"><div class="rnum">173k</div></div>
+            </div>
+            <div class="row">
+              <span class="dot off"></span>
+              <div><div class="rname">querydeck-motion-graphics</div><div class="rmeta">1.4k nodes · no calls yet</div></div>
+              <div class="rval"><div class="rnum zero">—</div></div>
+            </div>
+            <div class="row">
+              <span class="dot off"></span>
+              <div><div class="rname">upals-portfolio</div><div class="rmeta">525 nodes · no calls yet</div></div>
+              <div class="rval"><div class="rnum zero">—</div></div>
+            </div>
+            <div class="row">
+              <span class="dot off"></span>
+              <div><div class="rname">gortex-mac</div><div class="rmeta">63 nodes · 1 call, no savings</div></div>
+              <div class="rval"><div class="rnum zero">0</div></div>
+            </div>
+          </div>
+
+          <div class="foot">
+            <span class="dot off"></span> offline <span class="sep">·</span> showing cache
+            <span class="acts">
+              <button class="iconbtn" aria-label="Settings">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/></svg>
+              </button>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div class="cap">
+        <b>3 · Daemon offline</b>
+        <p>Same shell, demoted content. The banner owns the only two useful actions; everything else is a
+        labelled cached snapshot. Starting shows an indeterminate bar, then this whole screen flips to
+        state 1 without a reopen.</p>
+      </div>
+    </div>
+
+    <!-- ══ 4 · settings, light ════════════════════════════════════════ -->
+    <div class="scene">
+      <div class="screen light">
+        <div class="menubar">
+          <span class="app"></span>
+          <span class="menu">Finder</span><span class="menu">File</span><span class="menu">Edit</span><span class="menu">View</span>
+          <span class="right">
+            <span class="tray-item">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4">
+                <circle cx="4" cy="11.5" r="1.9"/><circle cx="12" cy="11.5" r="1.9"/><circle cx="8" cy="4" r="1.9"/>
+                <path d="M5.5 10 7.2 5.7M10.5 10 8.8 5.7M6 11.5h4" stroke-linecap="round"/>
+              </svg>
+              1.01M
+            </span>
+            <span class="sys">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 6.5A9 9 0 0 1 14 6.5M4.2 9A6 6 0 0 1 11.8 9"/><circle cx="8" cy="12" r="1.1" fill="currentColor" stroke="none"/></svg>
+              <svg width="17" height="10" viewBox="0 0 20 10" fill="none" stroke="currentColor" stroke-width="1"><rect x="1" y="1.5" width="15" height="7" rx="2"/><rect x="3" y="3.5" width="10" height="3" rx="1" fill="currentColor" stroke="none"/><path d="M18 4v2" stroke-linecap="round"/></svg>
+            </span>
+            <span>Wed 2 Dec&nbsp;&nbsp;13:07</span>
+          </span>
+        </div>
+
+        <div class="popover">
+          <div class="head">
+            <div class="backrow" style="flex:1">
+              <button class="iconbtn" aria-label="Back">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+              </button>
+              <span class="title">Settings</span>
+            </div>
+          </div>
+
+          <div class="setlist">
+            <div class="set">
+              <div><div class="k">Menu bar title</div><div class="hint">Tokens saved, compact</div></div>
+              <div class="ctl">
+                <div class="seg mini">
+                  <button>Off</button><button>Status</button><button>Today</button><button class="on">7d</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="set">
+              <div><div class="k">Refresh</div><div class="hint">Paused while the popover is closed</div></div>
+              <div class="ctl">
+                <select class="select"><option>5 seconds</option><option>15 seconds</option><option>60 seconds</option></select>
+              </div>
+            </div>
+
+            <div class="set">
+              <div><div class="k">Cost model</div><div class="hint">Prices tokens at the model’s rate</div></div>
+              <div class="ctl">
+                <select class="select"><option>Claude Opus 5 · $5.00/M</option><option>Claude Sonnet 5 · $2.00/M</option><option>GPT-5.4 · $2.50/M</option></select>
+              </div>
+            </div>
+
+            <div class="set">
+              <div><div class="k">Start daemon at login</div><div class="hint">launchd · gortex daemon install-service</div></div>
+              <div class="ctl"><span class="switch on"></span></div>
+            </div>
+
+            <div class="set">
+              <div><div class="k">Start menu bar at login</div><div class="hint">This app</div></div>
+              <div class="ctl"><span class="switch on"></span></div>
+            </div>
+
+            <div class="set">
+              <div><div class="k">Warn when a repo is stale</div><div class="hint">Amber dot in the menu bar</div></div>
+              <div class="ctl"><span class="switch on"></span></div>
+            </div>
+
+            <div class="set">
+              <div><div class="k">HTTP API transport</div><div class="hint">Phase 3 · requires daemon.http_addr</div></div>
+              <div class="ctl"><span class="switch"></span></div>
+            </div>
+          </div>
+
+          <div class="footnote">gortex v0.64.11 · ledger at ~/.gortex/sidecar.sqlite</div>
+
+          <div class="foot">
+            <span class="dot"></span> daemon up <span class="sep">·</span> 1h 14m
+            <span class="acts">
+              <button class="btn" style="height:20px">Docs</button>
+            </span>
+          </div>
+        </div>
+      </div>
+      <div class="cap">
+        <b>4 · Settings</b>
+        <p>Every control maps to a real flag or launchd unit — nothing cosmetic. The cost model list is
+        generated from the <code>cost_avoided_usd</code> keys gortex returns, so it never goes stale.</p>
+      </div>
+    </div>
+
+  </div>
+
+  <div style="margin-top:46px; padding-top:22px; border-top:1px solid rgba(255,255,255,.07); font-size:11.5px; color:rgba(255,255,255,.32); line-height:1.7">
+    Static preview — no app code, no network calls beyond the font. Numbers come from this machine’s
+    gortex ledger on 2 Dec 2026. The tray item, popover width, type scale and colours are the ones
+    specified in <code>PLAN.md</code> §6.
+  </div>
+
+</div>
+</body>
+</html>
