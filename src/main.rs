@@ -74,7 +74,7 @@ fn open_popover(
         is_resizable: false,
         is_minimizable: false,
         display_id: placement.display_id,
-        window_background: WindowBackgroundAppearance::Blurred,
+        window_background: WindowBackgroundAppearance::Transparent,
         app_id: Some("dev.gortex.bar".to_string()),
         window_min_size: None,
         window_decorations: None,

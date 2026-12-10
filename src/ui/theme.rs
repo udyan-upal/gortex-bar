@@ -60,7 +60,7 @@ impl Theme {
     pub fn dark() -> Self {
         Self {
             is_dark: true,
-            bg: c(30, 31, 34, 0.84),
+            bg: c(30, 31, 34, 1.0),
             popup_bg: c(36, 37, 41, 0.98),
             text_1: c(255, 255, 255, 0.92),
             text_2: c(255, 255, 255, 0.55),
@@ -91,7 +91,7 @@ impl Theme {
     pub fn light() -> Self {
         Self {
             is_dark: false,
-            bg: c(250, 250, 252, 0.90),
+            bg: c(250, 250, 252, 1.0),
             popup_bg: c(252, 252, 254, 0.98),
             text_1: c(0, 0, 0, 0.88),
             text_2: c(0, 0, 0, 0.50),
