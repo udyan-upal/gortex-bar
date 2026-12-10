@@ -3,6 +3,7 @@ pub mod format;
 pub mod gortex;
 pub mod local_tls;
 pub mod platform;
+pub mod pricing;
 pub mod scheduler;
 pub mod settings;
 pub mod state;

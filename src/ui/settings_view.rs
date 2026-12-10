@@ -199,7 +199,7 @@ fn dropdown_menu(
                     )
                 })
                 .collect();
-            ("Cost model", 132.0, opts)
+            ("Fallback model", 132.0, opts)
         }
         SettingsSelect::DashboardIdle => (
             "Dashboard idle stop",
@@ -347,6 +347,29 @@ fn dropdown_menu(
         )
 }
 
+fn edit_prices_button(model_entity: Entity<AppModel>, theme: &Theme) -> AnyElement {
+    let btn_hover = theme.btn_hover;
+    div()
+        .id("set-prices")
+        .h(px(22.0))
+        .px(px(9.0))
+        .rounded(px(5.0))
+        .border_1()
+        .border_color(theme.btn_border)
+        .bg(theme.btn_bg)
+        .flex()
+        .items_center()
+        .text_size(px(10.5))
+        .text_color(theme.text_1)
+        .cursor_pointer()
+        .hover(move |h| h.bg(btn_hover))
+        .on_click(move |_, _, cx| {
+            model_entity.update(cx, |m, cx| m.open_prices_file(cx));
+        })
+        .child("Edit…")
+        .into_any_element()
+}
+
 pub fn render_settings(model: &AppModel, model_entity: Entity<AppModel>, theme: &Theme) -> Div {
     let snap = model.snapshot.as_ref();
     let price_map = snap
@@ -433,8 +456,8 @@ pub fn render_settings(model: &AppModel, model_entity: Entity<AppModel>, theme: 
                     theme,
                 ))
                 .child(setting_row(
-                    "Cost model",
-                    "Prices saved tokens at its rate",
+                    "Fallback model",
+                    "Prices calls with no recorded model",
                     select_button(
                         "set-model",
                         current_model_label,
@@ -442,6 +465,13 @@ pub fn render_settings(model: &AppModel, model_entity: Entity<AppModel>, theme: 
                         model_entity.clone(),
                         theme,
                     ),
+                    false,
+                    theme,
+                ))
+                .child(setting_row(
+                    "Model prices",
+                    "Override $/M per model in prices.json",
+                    edit_prices_button(model_entity.clone(), theme),
                     false,
                     theme,
                 ))
