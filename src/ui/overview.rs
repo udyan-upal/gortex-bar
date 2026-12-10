@@ -341,8 +341,6 @@ pub fn render_overview(model: &AppModel, model_entity: Entity<AppModel>, theme: 
                 model.busy,
                 theme,
             )),
-            model.busy,
-            theme,
         ));
 
     if let Some(banner) = offline_banner(snap, model_entity.clone(), theme) {
@@ -394,5 +392,5 @@ pub fn render_overview(model: &AppModel, model_entity: Entity<AppModel>, theme: 
             .children(seg_buttons),
     )
     .child(list_el)
-    .child(footer_bar(snap, model_entity, false, theme))
+    .child(footer_bar(snap, model_entity, false, model.busy, theme))
 }

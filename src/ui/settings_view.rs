@@ -409,7 +409,7 @@ pub fn render_settings(model: &AppModel, model_entity: Entity<AppModel>, theme: 
         .flex_col()
         .w_full()
         .h_full()
-        .child(header_bar(header_left, None, model.busy, theme))
+        .child(header_bar(header_left, None))
         .child(
             div()
                 .id("settings-scroll")
@@ -532,7 +532,7 @@ pub fn render_settings(model: &AppModel, model_entity: Entity<AppModel>, theme: 
                 .flex_none()
                 .child(footnote),
         )
-        .child(footer_bar(snap, model_entity.clone(), true, theme));
+        .child(footer_bar(snap, model_entity.clone(), true, model.busy, theme));
 
     if let Some(open_sel) = model.open_select {
         root = root.child(dropdown_menu(model, open_sel, model_entity, theme));
