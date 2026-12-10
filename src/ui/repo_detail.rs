@@ -64,7 +64,9 @@ pub fn render_repo_detail(
         return render_overview(model, model_entity, theme);
     };
 
-    let stale_label = if row.stale {
+    let stale_label = if row.missing {
+        "folder missing"
+    } else if row.stale {
         "stale"
     } else if row.indexed {
         "fresh"
@@ -73,6 +75,13 @@ pub fn render_repo_detail(
     };
     let confirm = model.confirm_untrack.as_deref() == Some(row.path.as_str());
     let online = snap.and_then(|s| s.daemon.as_ref()).is_some();
+    let can_reindex = online && !row.missing;
+    let remove_label = match (row.missing, confirm) {
+        (true, true) => "Confirm remove",
+        (true, false) => "Remove",
+        (false, true) => "Confirm untrack",
+        (false, false) => "Untrack",
+    };
     let savings = snap.and_then(|s| s.savings.as_ref());
     let model_id = snap
         .map(|s| s.model.as_str())
@@ -325,12 +334,12 @@ pub fn render_repo_detail(
                         .text_size(px(10.5))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(text_1)
-                        .when(!online, |el| el.opacity(0.45).cursor_default())
-                        .when(online, |el| {
+                        .when(!can_reindex, |el| el.opacity(0.45).cursor_default())
+                        .when(can_reindex, |el| {
                             el.cursor_pointer().hover(move |h| h.bg(btn_hover))
                         })
                         .on_click(move |_, _, cx| {
-                            if online {
+                            if can_reindex {
                                 reindex_entity.update(cx, |m, cx| m.reindex_current_repo(cx));
                             }
                         })
@@ -378,11 +387,7 @@ pub fn render_repo_detail(
                         .on_click(move |_, _, cx| {
                             untrack_entity.update(cx, |m, cx| m.untrack_current_repo(cx));
                         })
-                        .child(if confirm {
-                            "Confirm untrack"
-                        } else {
-                            "Untrack"
-                        }),
+                        .child(remove_label),
                 ),
         )
         .child(footer_bar(snap, model_entity, false, model.busy, theme))

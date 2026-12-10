@@ -36,7 +36,9 @@ fn repo_row(
     } else {
         format::compact(row.saved)
     };
-    let dot_kind = if !row.indexed {
+    let dot_kind = if row.missing {
+        DotKind::Warn
+    } else if !row.indexed {
         DotKind::Off
     } else if row.stale && warn_stale {
         DotKind::Warn
@@ -45,6 +47,9 @@ fn repo_row(
     };
 
     let mut meta_parts = Vec::new();
+    if row.missing {
+        meta_parts.push("folder missing · open to remove".to_string());
+    }
     if row.files > 0 {
         meta_parts.push(format!("{} files", format::num(row.files)));
     }
@@ -202,7 +207,7 @@ pub fn render_overview(model: &AppModel, model_entity: Entity<AppModel>, theme: 
     };
 
     let repos = snap.map(|s| s.repos.as_slice()).unwrap_or(&[]);
-    let stale_count = repos.iter().filter(|r| r.stale).count();
+    let stale_count = repos.iter().filter(|r| r.stale && !r.missing).count();
     let daemon_online = snap.and_then(|s| s.daemon.as_ref()).is_some();
 
     let hero_value = if savings.is_some() {
