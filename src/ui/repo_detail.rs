@@ -198,7 +198,7 @@ pub fn render_repo_detail(
         .flex_col()
         .w_full()
         .h_full()
-        .child(header_bar(header_left, None, model.busy, theme))
+        .child(header_bar(header_left, None))
         .child(
             div()
                 .px(px(14.0))
@@ -352,5 +352,5 @@ pub fn render_repo_detail(
                         }),
                 ),
         )
-        .child(footer_bar(snap, model_entity, false, theme))
+        .child(footer_bar(snap, model_entity, false, model.busy, theme))
 }

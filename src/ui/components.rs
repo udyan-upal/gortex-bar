@@ -9,8 +9,10 @@ use crate::ui::assets::{
 use crate::ui::theme::Theme;
 use gpui::prelude::*;
 use gpui::{
-    AnyElement, App, Div, Entity, FontWeight, SharedString, div, px, svg,
+    Animation, AnimationExt, AnyElement, App, Div, Entity, FontWeight, SharedString,
+    Transformation, div, percentage, px, svg,
 };
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DotKind {
@@ -64,18 +66,7 @@ pub fn icon_button(
         )
 }
 
-pub fn header_bar(left: AnyElement, right: Option<AnyElement>, busy: bool, theme: &Theme) -> Div {
-    let progress = if busy {
-        div()
-            .h(px(1.5))
-            .w_full()
-            .flex_none()
-            .bg(theme.accent)
-            .opacity(0.85)
-    } else {
-        div().h(px(1.5)).w_full().flex_none()
-    };
-
+pub fn header_bar(left: AnyElement, right: Option<AnyElement>) -> Div {
     let mut row = div()
         .flex()
         .flex_row()
@@ -83,7 +74,7 @@ pub fn header_bar(left: AnyElement, right: Option<AnyElement>, busy: bool, theme
         .gap(px(7.0))
         .pt(px(12.0))
         .pr(px(10.0))
-        .pb(px(6.0))
+        .pb(px(7.5))
         .pl(px(14.0))
         .flex_none()
         .child(left);
@@ -92,7 +83,7 @@ pub fn header_bar(left: AnyElement, right: Option<AnyElement>, busy: bool, theme
         row = row.child(right_el);
     }
 
-    div().flex().flex_col().flex_none().child(row).child(progress)
+    row
 }
 
 pub fn brand_left(snapshot: Option<&Snapshot>, theme: &Theme) -> AnyElement {
@@ -484,10 +475,44 @@ pub fn footer_status(snapshot: Option<&Snapshot>, theme: &Theme) -> Div {
         )
 }
 
+/// Footer sync button. Its icon spins while a refresh or sync is running.
+fn sync_button(busy: bool, theme: &Theme, on_click: impl Fn(&mut App) + 'static) -> impl IntoElement {
+    let fill = theme.fill;
+    let text_1 = theme.text_1;
+    let icon = svg()
+        .path(ICON_SYNC)
+        .size(px(13.0))
+        .text_color(if busy { text_1 } else { theme.text_2 });
+    let icon: AnyElement = if busy {
+        icon.with_animation(
+            "foot-sync-spin",
+            Animation::new(Duration::from_millis(900)).repeat(),
+            |svg, delta| svg.with_transformation(Transformation::rotate(percentage(delta))),
+        )
+        .into_any_element()
+    } else {
+        icon.into_any_element()
+    };
+    div()
+        .id("foot-sync")
+        .w(px(24.0))
+        .h(px(24.0))
+        .rounded(px(6.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .flex_none()
+        .hover(move |s| s.bg(fill).text_color(text_1))
+        .on_click(move |_, _, cx| on_click(cx))
+        .child(icon)
+}
+
 pub fn footer_bar(
     snapshot: Option<&Snapshot>,
     model_entity: Entity<AppModel>,
     settings_mode: bool,
+    busy: bool,
     theme: &Theme,
 ) -> Div {
     let right: AnyElement = if settings_mode {
@@ -526,7 +551,7 @@ pub fn footer_bar(
             .items_center()
             .gap(px(2.0))
             .flex_none()
-            .child(icon_button("foot-sync", ICON_SYNC, 13.0, theme, move |cx| {
+            .child(sync_button(busy, theme, move |cx| {
                 sync_entity.update(cx, |m, cx| m.sync_now(cx));
             }))
             .child(icon_button(
