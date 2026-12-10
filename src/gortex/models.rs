@@ -239,6 +239,9 @@ pub struct RepoRow {
     pub indexed: bool,
     #[serde(default)]
     pub stale: bool,
+    /// The checkout folder no longer exists (moved, renamed or deleted).
+    #[serde(default)]
+    pub missing: bool,
     #[serde(default)]
     pub saved: f64,
     #[serde(default)]

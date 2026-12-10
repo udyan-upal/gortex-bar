@@ -450,9 +450,24 @@ impl AppModel {
         let ActiveView::Repo(path) = self.view.clone() else {
             return;
         };
+        let missing = self
+            .snapshot
+            .as_ref()
+            .and_then(|s| s.repos.iter().find(|r| r.path == path))
+            .is_some_and(|r| r.missing);
+        let action = if missing {
+            RepoAction::Remove
+        } else {
+            RepoAction::Untrack
+        };
         if self.confirm_untrack.as_deref() != Some(path.as_str()) {
             self.confirm_untrack = Some(path);
-            self.show_toast("Click again to untrack this repository.", "", false, cx);
+            let prompt = if missing {
+                "Click again to remove this repository from gortex."
+            } else {
+                "Click again to untrack this repository."
+            };
+            self.show_toast(prompt, "", false, cx);
             return;
         }
         if self.pending {
@@ -470,11 +485,7 @@ impl AppModel {
             let (res, snap) = cx
                 .background_executor()
                 .spawn(async move {
-                    let res = runtime.block_on(actions::repo(
-                        RepoAction::Untrack,
-                        &path,
-                        snap_clone.as_ref(),
-                    ));
+                    let res = runtime.block_on(actions::repo(action, &path, snap_clone.as_ref()));
                     let snap = runtime.block_on(scheduler.refresh(true, "repo:untrack"));
                     (res, snap)
                 })

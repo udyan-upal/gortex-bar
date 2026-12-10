@@ -250,6 +250,7 @@ pub fn build_snapshot(
             .map(String::from)
             .unwrap_or_else(|| name.clone());
 
+        let missing = !path.is_empty() && !std::path::Path::new(&path).exists();
         repo_rows.push(RepoRow {
             name,
             path,
@@ -269,6 +270,7 @@ pub fn build_snapshot(
                 .map(String::from),
             indexed: entry.get("indexed").and_then(Value::as_bool) != Some(false),
             stale: entry.get("stale").and_then(Value::as_bool).unwrap_or(false),
+            missing,
             saved,
             returned,
             calls: num_u64(ledger.and_then(|l| l.get("calls_counted"))),
@@ -303,6 +305,7 @@ pub fn build_snapshot(
             .map(String::from)
             .unwrap_or_else(|| prefix.clone());
 
+        let missing = !path.is_empty() && !std::path::Path::new(&path).exists();
         repo_rows.push(RepoRow {
             name: prefix,
             path,
@@ -315,6 +318,7 @@ pub fn build_snapshot(
             last_indexed_at: None,
             indexed: true,
             stale: false,
+            missing,
             saved,
             returned,
             calls: num_u64(ledger.and_then(|l| l.get("calls_counted"))),

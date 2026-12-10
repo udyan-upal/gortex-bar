@@ -28,6 +28,8 @@ impl DaemonAction {
 pub enum RepoAction {
     Reindex,
     Untrack,
+    /// Forget a checkout whose folder no longer exists (`gortex untrack` cannot resolve it).
+    Remove,
 }
 
 impl RepoAction {
@@ -35,6 +37,7 @@ impl RepoAction {
         match self {
             Self::Reindex => "reindex",
             Self::Untrack => "untrack",
+            Self::Remove => "remove",
         }
     }
 }
@@ -377,6 +380,49 @@ pub async fn repo(
                 return ActionResult::fail("Untrack failed.", detail);
             }
             ActionResult::ok("Repository untracked.")
+        }
+        RepoAction::Remove => {
+            // `repos forget` asks the daemon through a tracked checkout (`--index`,
+            // default cwd); the missing folder cannot be that checkout, so use another.
+            let index = snapshot.and_then(|s| {
+                s.repos
+                    .iter()
+                    .find(|r| r.path != target_path && !r.path.is_empty() && Path::new(&r.path).exists())
+                    .map(|r| r.path.clone())
+            });
+            let Some(index) = index else {
+                return ActionResult::fail(
+                    "Remove needs another tracked repository.",
+                    "Run `gortex repos forget <path> --confirm` from a tracked checkout.",
+                );
+            };
+            let res = cli::run(
+                &[
+                    "repos",
+                    "forget",
+                    target_path,
+                    "--index",
+                    &index,
+                    "--confirm",
+                    "--format",
+                    "json",
+                ],
+                RunOptions {
+                    timeout_ms: 20_000,
+                    json: false,
+                    cwd: None,
+                },
+            )
+            .await;
+            if !res.ok {
+                let detail = res
+                    .error
+                    .map(|e| e.message)
+                    .filter(|m| !m.is_empty())
+                    .unwrap_or_else(|| first_line(&res.stderr));
+                return ActionResult::fail("Remove failed.", detail);
+            }
+            ActionResult::ok("Repository removed.")
         }
     }
 }
