@@ -129,6 +129,27 @@ pub struct ModelSavings {
     pub cost: f64,
 }
 
+/// Tokens saved under one model and their value at that model's price.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCost {
+    /// Normalized model id (provider prefix dropped).
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub saved: f64,
+    #[serde(default)]
+    pub usd: f64,
+    #[serde(default)]
+    pub per_million: f64,
+    /// Where the price came from: `override`, `gortex`, `free`, `estimate` or `unpriced`.
+    #[serde(default)]
+    pub price_source: String,
+    /// No model was recorded for these calls; they are priced at the fallback model.
+    #[serde(default)]
+    pub fallback: bool,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavingsBucket {
@@ -146,6 +167,13 @@ pub struct SavingsBucket {
     pub cost: BTreeMap<String, f64>,
     #[serde(default)]
     pub per_tool: Vec<ToolSavings>,
+    /// Value of the saved tokens summed over each call's own model. Only set when
+    /// `models` is non-empty (the ledger could be read).
+    #[serde(default)]
+    pub usd: f64,
+    /// Per-model split of this bucket, largest first.
+    #[serde(default)]
+    pub models: Vec<ModelCost>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -221,6 +249,10 @@ pub struct RepoRow {
     pub pct_saved: f64,
     #[serde(default)]
     pub cost: f64,
+    /// All-time per-model split for this repo, largest first. Empty when the
+    /// ledger could not be read; `cost` is then priced at the fallback model.
+    #[serde(default)]
+    pub models: Vec<ModelCost>,
     #[serde(default)]
     pub has_ledger: bool,
     #[serde(default)]

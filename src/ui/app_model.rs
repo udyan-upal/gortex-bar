@@ -527,6 +527,22 @@ impl AppModel {
         .detach();
     }
 
+    /// Opens `prices.json` (per-model USD per million tokens) in a text editor,
+    /// creating it first with every model seen so far at its current price.
+    /// Edits apply on the next refresh.
+    pub fn open_prices_file(&mut self, cx: &mut Context<Self>) {
+        let mut current = std::collections::BTreeMap::new();
+        if let Some(savings) = self.snapshot.as_ref().and_then(|s| s.savings.as_ref()) {
+            for m in savings.buckets.all.models.iter().filter(|m| !m.fallback) {
+                current.insert(m.model.clone(), m.per_million);
+            }
+        }
+        match crate::pricing::ensure_overrides_file(&current) {
+            Ok(path) => platform::open_in_text_editor(&path),
+            Err(e) => self.show_toast("Could not create prices.json", e.to_string(), true, cx),
+        }
+    }
+
     pub fn open_docs(&self) {
         platform::open_url(DOCS_URL);
     }

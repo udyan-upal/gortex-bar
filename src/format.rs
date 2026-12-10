@@ -141,6 +141,7 @@ fn model_word(part: &str) -> Option<&'static str> {
         "llama" => Some("Llama"),
         "mistral" => Some("Mistral"),
         "qwen" => Some("Qwen"),
+        "minimax" => Some("MiniMax"),
         "o1" => Some("O1"),
         "o3" => Some("O3"),
         "o4" => Some("O4"),
@@ -152,23 +153,46 @@ pub fn model_name(id: &str) -> String {
     if id.is_empty() {
         return String::new();
     }
-    id.split('-')
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            if let Some(word) = model_word(part) {
-                word.to_string()
-            } else {
-                let mut chars = part.chars();
-                match chars.next() {
-                    Some(c) if c.is_ascii_lowercase() => {
-                        format!("{}{}", c.to_ascii_uppercase(), chars.as_str())
-                    }
-                    _ => part.to_string(),
+    let mut words: Vec<String> = Vec::new();
+    let mut prev_numeric = false;
+    for part in id.split('-').filter(|part| !part.is_empty()) {
+        let numeric = part.bytes().all(|b| b.is_ascii_digit());
+        // `claude-sonnet-5-5` is version 5.5, not "5 5".
+        if numeric
+            && prev_numeric
+            && let Some(last) = words.last_mut()
+        {
+            last.push('.');
+            last.push_str(part);
+            continue;
+        }
+        prev_numeric = numeric;
+        let word = if let Some(word) = model_word(part) {
+            word.to_string()
+        } else {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(c) if c.is_ascii_lowercase() => {
+                    format!("{}{}", c.to_ascii_uppercase(), chars.as_str())
                 }
+                _ => part.to_string(),
             }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+        };
+        words.push(word);
+    }
+    words.join(" ")
+}
+
+/// Label for a set of priced models: the model's name when there is one,
+/// "mixed models" when there are several, `None` when there are none.
+pub fn models_label(models: &[crate::gortex::models::ModelCost]) -> Option<String> {
+    let mut with_savings = models.iter().filter(|m| m.saved > 0.0);
+    let first = with_savings.next()?;
+    if with_savings.next().is_some() {
+        Some("mixed models".to_string())
+    } else {
+        Some(model_name(&first.model))
+    }
 }
 
 pub fn price_label(per_million: f64) -> String {
@@ -246,6 +270,8 @@ mod tests {
         assert_eq!(model_name("claude-opus-5"), "Claude Opus 5");
         assert_eq!(model_name("gpt-4o-mini"), "GPT 4o Mini");
         assert_eq!(model_name("deepseek-r1"), "DeepSeek R1");
+        assert_eq!(model_name("claude-sonnet-5-5"), "Claude Sonnet 5.5");
+        assert_eq!(model_name("deepseek-v4.1-flash"), "DeepSeek V4.1 Flash");
         assert_eq!(price_label(0.0), "");
         assert_eq!(price_label(15.0), "$15/M");
         assert_eq!(price_label(2.5), "$2.50/M");

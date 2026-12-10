@@ -61,6 +61,18 @@ fn repo_row(
         ));
     }
     let meta = meta_parts.join(" · ");
+    let cost_line = row.models.first().filter(|_| !no_calls).map(|main| {
+        let more = row.models.iter().filter(|m| m.saved > 0.0).count().saturating_sub(1);
+        let mut line = format!(
+            "{} avoided · {}",
+            format::usd(row.cost),
+            format::model_name(&main.model)
+        );
+        if more > 0 {
+            line.push_str(&format!(" +{more}"));
+        }
+        line
+    });
 
     let bar_pct = if row.saved > 0.0 {
         (row.share * 100.0).round().clamp(2.0, 100.0)
@@ -81,6 +93,7 @@ fn repo_row(
         .px(px(8.0))
         .py(px(7.0))
         .min_h(px(44.0))
+        .flex_none()
         .rounded(px(7.0))
         .cursor_pointer()
         .when(no_calls, |el| el.opacity(0.55))
@@ -114,7 +127,18 @@ fn repo_row(
                         .truncate()
                         .whitespace_nowrap()
                         .child(meta),
-                ),
+                )
+                .when_some(cost_line, |el, line| {
+                    el.child(
+                        div()
+                            .mt(px(1.0))
+                            .text_size(px(10.5))
+                            .text_color(theme.text_3)
+                            .truncate()
+                            .whitespace_nowrap()
+                            .child(line),
+                    )
+                }),
         )
         .child(
             div()
@@ -165,7 +189,17 @@ pub fn render_overview(model: &AppModel, model_entity: Entity<AppModel>, theme: 
         .map(|s| s.model.as_str())
         .filter(|m| !m.is_empty())
         .unwrap_or(&model.settings.cost_model);
-    let cost = bucket.cost.get(model_id).copied().unwrap_or(0.0);
+    // With the ledger read, each call is priced at its own model; otherwise every
+    // token is priced at the fallback model, as gortex reports it.
+    let attributed = savings.is_some_and(|s| !s.buckets.all.models.is_empty());
+    let (cost, cost_label) = if attributed {
+        (bucket.usd, format::models_label(&bucket.models))
+    } else {
+        (
+            bucket.cost.get(model_id).copied().unwrap_or(0.0),
+            Some(format::model_name(model_id)),
+        )
+    };
 
     let repos = snap.map(|s| s.repos.as_slice()).unwrap_or(&[]);
     let stale_count = repos.iter().filter(|r| r.stale).count();
@@ -203,11 +237,9 @@ pub fn render_overview(model: &AppModel, model_entity: Entity<AppModel>, theme: 
                     .child(format::usd(cost)),
             )
             .child("avoided")
-            .child(
-                div()
-                    .opacity(0.65)
-                    .child(format!("@ {}", format::model_name(model_id))),
-            )
+            .when_some(cost_label, |el, label| {
+                el.child(div().opacity(0.65).child(format!("@ {label}")))
+            })
     } else {
         div()
             .mt(px(6.0))

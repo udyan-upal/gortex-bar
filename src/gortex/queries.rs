@@ -1,8 +1,10 @@
 use crate::gortex::cli::{self, CliResult, RunOptions};
+use crate::gortex::ledger::{self, RangeStarts, UsageRow};
 use crate::gortex::models::{
-    ClientSavings, DaemonInfo, LanguageSavings, ModelSavings, RepoRow, SavingsBucket,
+    ClientSavings, DaemonInfo, LanguageSavings, ModelCost, ModelSavings, RepoRow, SavingsBucket,
     SavingsBuckets, SavingsInfo, Snapshot, SnapshotError, ToolSavings,
 };
+use crate::pricing::{self, PriceSource};
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -113,6 +115,8 @@ fn to_bucket(raw: Option<&Value>) -> SavingsBucket {
         },
         cost,
         per_tool,
+        usd: 0.0,
+        models: Vec::new(),
     }
 }
 
@@ -274,6 +278,7 @@ pub fn build_snapshot(
                 0.0
             },
             cost: (saved / 1e6) * price_for(&price, model),
+            models: Vec::new(),
             has_ledger: ledger.is_some(),
             orphaned: false,
             share: 0.0,
@@ -319,6 +324,7 @@ pub fn build_snapshot(
                 0.0
             },
             cost: (saved / 1e6) * price_for(&price, model),
+            models: Vec::new(),
             has_ledger: ledger.is_some(),
             orphaned: true,
             share: 0.0,
@@ -479,7 +485,118 @@ pub async fn fetch_snapshot(model: &str) -> Snapshot {
         ),
     );
 
-    build_snapshot(model, &status_res, &repos_res, &savings_res)
+    let mut snapshot = build_snapshot(model, &status_res, &repos_res, &savings_res);
+    if snapshot.savings.is_some()
+        && let Some(usage) = ledger::fetch_usage(RangeStarts::now()).await
+    {
+        apply_usage(&mut snapshot, &usage, model, &pricing::read_overrides());
+    }
+    snapshot
+}
+
+fn source_label(source: &PriceSource) -> &'static str {
+    match source {
+        PriceSource::Override => "override",
+        PriceSource::Gortex(_) => "gortex",
+        PriceSource::Free => "free",
+        PriceSource::BuiltIn => "estimate",
+        PriceSource::Unpriced => "unpriced",
+    }
+}
+
+#[derive(Default)]
+struct CostAcc {
+    by_model: BTreeMap<(String, bool), (f64, f64)>,
+}
+
+impl CostAcc {
+    fn add(&mut self, key: &(String, bool), saved: f64, usd: f64) {
+        if saved <= 0.0 {
+            return;
+        }
+        let entry = self.by_model.entry(key.clone()).or_insert((0.0, 0.0));
+        entry.0 += saved;
+        entry.1 += usd;
+    }
+
+    fn finish(self, prices: &HashMap<(String, bool), (f64, String)>) -> (f64, Vec<ModelCost>) {
+        let mut models: Vec<ModelCost> = self
+            .by_model
+            .into_iter()
+            .map(|((model, fallback), (saved, usd))| {
+                let (per_million, source) = prices
+                    .get(&(model.clone(), fallback))
+                    .cloned()
+                    .unwrap_or_default();
+                ModelCost {
+                    model,
+                    saved,
+                    usd,
+                    per_million,
+                    price_source: source,
+                    fallback,
+                }
+            })
+            .collect();
+        models.sort_by(|a, b| {
+            b.saved
+                .partial_cmp(&a.saved)
+                .unwrap_or(Ordering::Equal)
+                .then_with(|| a.model.cmp(&b.model))
+        });
+        let usd = models.iter().map(|m| m.usd).sum();
+        (usd, models)
+    }
+}
+
+/// Prices every ledger group at its own model and fills in per-bucket and per-repo
+/// costs. Calls with no known model are priced at `fallback_model`.
+pub fn apply_usage(
+    snapshot: &mut Snapshot,
+    usage: &[UsageRow],
+    fallback_model: &str,
+    overrides: &BTreeMap<String, f64>,
+) {
+    let Some(savings) = snapshot.savings.as_mut() else {
+        return;
+    };
+
+    let mut prices: HashMap<(String, bool), (f64, String)> = HashMap::new();
+    let mut today = CostAcc::default();
+    let mut week = CostAcc::default();
+    let mut all = CostAcc::default();
+    let mut per_repo: HashMap<&str, CostAcc> = HashMap::new();
+
+    for row in usage {
+        let fallback = row.model.trim().is_empty();
+        let raw = if fallback { fallback_model } else { row.model.as_str() };
+        let price = pricing::resolve(raw, &savings.price, overrides);
+        let key = (pricing::normalize_model(raw), fallback);
+        prices
+            .entry(key.clone())
+            .or_insert_with(|| (price.per_million, source_label(&price.source).to_string()));
+
+        today.add(&key, row.saved_today, price.usd_for(row.saved_today));
+        week.add(&key, row.saved_week, price.usd_for(row.saved_week));
+        all.add(&key, row.saved_all, price.usd_for(row.saved_all));
+        per_repo
+            .entry(row.repo.as_str())
+            .or_default()
+            .add(&key, row.saved_all, price.usd_for(row.saved_all));
+    }
+
+    (savings.buckets.today.usd, savings.buckets.today.models) = today.finish(&prices);
+    (savings.buckets.week.usd, savings.buckets.week.models) = week.finish(&prices);
+    (savings.buckets.all.usd, savings.buckets.all.models) = all.finish(&prices);
+
+    for repo in &mut snapshot.repos {
+        let (usd, models) = per_repo
+            .remove(repo.name.as_str())
+            .map(|acc| acc.finish(&prices))
+            .unwrap_or_default();
+        repo.cost = usd;
+        repo.models = models;
+    }
 }
 
 #[cfg(test)]
@@ -495,6 +612,69 @@ mod tests {
             stderr: String::new(),
             error: None,
         }
+    }
+
+    #[test]
+    fn apply_usage_prices_each_model_and_repo() {
+        let mut snap = Snapshot {
+            savings: Some(SavingsInfo {
+                price: BTreeMap::from([("claude-opus-5".to_string(), 5.0)]),
+                ..Default::default()
+            }),
+            repos: vec![
+                RepoRow {
+                    name: "readr".into(),
+                    ..Default::default()
+                },
+                RepoRow {
+                    name: "idle".into(),
+                    cost: 9.0,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let usage = vec![
+            ledger::UsageRow {
+                repo: "readr".into(),
+                client: "opencode".into(),
+                model: "opencode-go/deepseek-v4.1-flash".into(),
+                saved_all: 2_000_000.0,
+                saved_week: 1_000_000.0,
+                saved_today: 0.0,
+            },
+            ledger::UsageRow {
+                repo: "readr".into(),
+                client: "claude-code".into(),
+                model: "claude-opus-5-5".into(),
+                saved_all: 1_000_000.0,
+                saved_week: 0.0,
+                saved_today: 0.0,
+            },
+            ledger::UsageRow {
+                repo: "readr".into(),
+                client: "other".into(),
+                model: String::new(),
+                saved_all: 1_000_000.0,
+                saved_week: 0.0,
+                saved_today: 0.0,
+            },
+        ];
+        apply_usage(&mut snap, &usage, "claude-opus-5", &BTreeMap::new());
+
+        let s = snap.savings.as_ref().unwrap();
+        // 2M × $0.28 (estimate) + 1M × $5 (gortex) + 1M × $5 (fallback).
+        assert!((s.buckets.all.usd - 10.56).abs() < 1e-9);
+        assert_eq!(s.buckets.all.models.len(), 3);
+        assert_eq!(s.buckets.all.models[0].model, "deepseek-v4.1-flash");
+        assert_eq!(s.buckets.all.models[0].price_source, "estimate");
+        assert!(s.buckets.all.models.iter().any(|m| m.fallback));
+        assert!((s.buckets.week.usd - 0.28).abs() < 1e-9);
+        assert!(s.buckets.today.models.is_empty());
+
+        assert!((snap.repos[0].cost - 10.56).abs() < 1e-9);
+        assert_eq!(snap.repos[1].cost, 0.0);
+        assert!(snap.repos[1].models.is_empty());
     }
 
     #[test]

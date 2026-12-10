@@ -80,6 +80,18 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// Open a file in the default text editor (`open -t <path>`).
+pub fn open_in_text_editor(path: &std::path::Path) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("/usr/bin/open").arg("-t").arg(path).spawn();
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
 /// Reveal a file or directory in Finder (`open -R <path>`).
 pub fn reveal_in_finder(path: &str) {
     if path.is_empty() {

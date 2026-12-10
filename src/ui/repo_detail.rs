@@ -127,6 +127,12 @@ pub fn render_repo_detail(
         })
         .into_any_element();
 
+    let cost_label = if row.models.is_empty() {
+        Some(format::model_name(model_id))
+    } else {
+        format::models_label(&row.models)
+    };
+
     let sub_el = if row.calls > 0 {
         div()
             .mt(px(5.0))
@@ -153,11 +159,9 @@ pub fn render_repo_detail(
                     .child(format::usd(row.cost)),
             )
             .child("avoided")
-            .child(
-                div()
-                    .opacity(0.65)
-                    .child(format!("@ {}", format::model_name(model_id))),
-            )
+            .when_some(cost_label, |el, label| {
+                el.child(div().opacity(0.65).child(format!("@ {label}")))
+            })
     } else {
         div()
             .mt(px(5.0))
@@ -267,7 +271,36 @@ pub fn render_repo_detail(
                     Some(total_saved_sfx),
                     theme,
                 ))
-                .child(stat_row("Workspace", row.workspace.clone(), None, theme)),
+                .child(stat_row("Workspace", row.workspace.clone(), None, theme))
+                .when(!row.models.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .pt(px(12.0))
+                            .pb(px(2.0))
+                            .text_size(px(10.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme.text_3)
+                            .child("AVOIDED COST BY MODEL · ALL TIME"),
+                    )
+                    .children(row.models.iter().map(|m| {
+                        let mut name = format::model_name(&m.model);
+                        if m.fallback {
+                            name.push_str(" (no model recorded)");
+                        }
+                        let rate = match m.price_source.as_str() {
+                            "free" => "free".to_string(),
+                            "unpriced" => "no price".to_string(),
+                            "estimate" => format!("{} est.", format::price_label(m.per_million)),
+                            _ => format::price_label(m.per_million),
+                        };
+                        stat_row(
+                            &name,
+                            format::usd(m.usd),
+                            Some(format!("{} · {}", format::compact(m.saved), rate)),
+                            theme,
+                        )
+                    }))
+                }),
         )
         .child(
             div()
